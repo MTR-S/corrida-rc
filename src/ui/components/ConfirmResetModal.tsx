@@ -19,39 +19,41 @@ export const ConfirmResetModal: React.FC<ConfirmResetModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0C0A09]/80 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-reset-title"
     >
-      <div className="relative w-full max-w-md rounded-xl bg-slate-900 border border-amber-600/60 shadow-2xl p-6 text-slate-100">
+      <div className="relative w-full max-w-md rounded-xl bg-[#1C1917] border border-[#EAB308]/70 shadow-2xl p-6 text-[#FAFAF9]">
         <button
+          type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
+          className="absolute top-4 right-4 p-1.5 rounded-lg text-[#A8A29E] hover:text-[#FAFAF9] hover:bg-[#292524] transition"
           aria-label="Cancelar e fechar"
         >
-          <X className="w-5 h-5" />
+          <X className="w-5 h-5" aria-hidden="true" />
         </button>
 
         <div className="flex items-center gap-3 mb-4">
-          <div className="p-2.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/40">
-            <AlertTriangle className="w-6 h-6" />
+          <div className="p-2.5 rounded-full bg-[#EAB308]/15 text-[#EAB308] border border-[#EAB308]/50">
+            <AlertTriangle className="w-6 h-6" aria-hidden="true" />
           </div>
           <div>
-            <h2 id="confirm-reset-title" className="text-lg font-bold text-slate-100">
+            <h2 id="confirm-reset-title" className="text-lg font-extrabold text-[#FAFAF9]">
               Restaurar Dados da Avaliação?
             </h2>
-            <p className="text-xs text-amber-400 font-medium">
+            <p className="text-xs text-[#EAB308] font-semibold">
               Prevenção de Erros de Usabilidade
             </p>
           </div>
         </div>
 
-        <p className="text-sm text-slate-300 leading-relaxed mb-6">
-          Esta ação irá redefinir <strong>100% do estado do Campeonato</strong> para o cenário determinístico inicial das <strong>6 Missões de Usabilidade</strong>:
+        <p className="text-sm text-[#A8A29E] leading-relaxed mb-5">
+          Esta ação irá redefinir <strong className="text-[#FAFAF9]">100% do estado do Campeonato</strong> para o cenário determinístico inicial das{' '}
+          <strong className="text-[#FAFAF9]">6 Missões de Usabilidade</strong>:
         </p>
 
-        <ul className="text-xs text-slate-300 space-y-1.5 mb-6 list-disc list-inside bg-slate-800/60 p-3 rounded-lg border border-slate-700/60">
+        <ul className="text-xs text-[#A8A29E] space-y-1.5 mb-6 list-disc list-inside bg-[#292524] p-3.5 rounded-lg border border-[#44403C]">
           <li>Provas 1 a 3 Concluídas (com ultrapassagem na última volta da Prova 3);</li>
           <li>Prova 4 Ao Vivo na Volta 14 de 20 (cenário do Técnico Beto);</li>
           <li>6 Equipes e 12 Pilotos no estado padrão;</li>
@@ -60,19 +62,21 @@ export const ConfirmResetModal: React.FC<ConfirmResetModalProps> = ({
 
         <div className="flex items-center justify-end gap-3">
           <button
+            type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium text-sm transition border border-slate-700"
+            className="px-4 py-2 rounded-lg bg-[#292524] hover:border-[#F97316] text-[#FAFAF9] font-semibold text-sm transition border border-[#44403C]"
           >
             Cancelar
           </button>
           <button
+            type="button"
             onClick={() => {
               onConfirm();
               onClose();
             }}
-            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold text-sm transition shadow-lg shadow-amber-950"
+            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[#EA580C] hover:bg-[#F97316] text-[#FAFAF9] font-bold text-sm transition shadow-lg"
           >
-            <RotateCcw className="w-4 h-4" />
+            <RotateCcw className="w-4 h-4" aria-hidden="true" />
             Sim, Restaurar Dados
           </button>
         </div>

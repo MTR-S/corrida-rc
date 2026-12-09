@@ -21,6 +21,7 @@ export class ChampionshipStore {
   private storage: StorageAdapter;
   private listeners: Set<() => void> = new Set();
   private undoHistory: ChampionshipState[] = [];
+  private undoLabels: string[] = [];
 
   constructor(storageAdapter?: StorageAdapter) {
     this.storage = storageAdapter || new LocalStorageAdapter();
@@ -54,12 +55,14 @@ export class ChampionshipStore {
     this.listeners.forEach((listener) => listener());
   }
 
-  private pushUndoSnapshot() {
+  private pushUndoSnapshot(label: string = 'Alteração de estado') {
     // Clone state for undo
     const snapshot = JSON.parse(JSON.stringify(this.state));
     this.undoHistory.push(snapshot);
+    this.undoLabels.push(label);
     if (this.undoHistory.length > MAX_UNDO_HISTORY) {
       this.undoHistory.shift();
+      this.undoLabels.shift();
     }
   }
 
@@ -78,23 +81,32 @@ export class ChampionshipStore {
     return this.undoHistory.length > 0;
   }
 
+  public getUndoCount(): number {
+    return this.undoHistory.length;
+  }
+
+  public getLastUndoLabel(): string | null {
+    return this.undoLabels.length > 0 ? this.undoLabels[this.undoLabels.length - 1] : null;
+  }
+
   public undo(): boolean {
     if (this.undoHistory.length === 0) return false;
     const previousState = this.undoHistory.pop()!;
+    this.undoLabels.pop();
     this.state = previousState;
     this.persistAndNotify();
     return true;
   }
 
   public resetToDeterministicSeed(): void {
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot('Restaurar Dados da Avaliação');
     this.state = buildInitialChampionshipState();
     this.persistAndNotify();
   }
 
   public selectRace(raceNumber: number): void {
     if (raceNumber < 1 || raceNumber > 5 || raceNumber === this.state.selectedRaceNumber) return;
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot(`Selecionar Prova ${raceNumber}`);
     this.state = {
       ...this.state,
       selectedRaceNumber: raceNumber,
@@ -104,7 +116,8 @@ export class ChampionshipStore {
 
   public selectTeam(teamId: string): void {
     if (this.state.selectedTeamId === teamId) return;
-    this.pushUndoSnapshot();
+    const team = this.state.teams.find((t) => t.id === teamId);
+    this.pushUndoSnapshot(`Inspecionar Equipe ${team?.name ?? teamId}`);
     this.state = {
       ...this.state,
       selectedTeamId: teamId,
@@ -114,7 +127,9 @@ export class ChampionshipStore {
 
   public selectPersona(persona: PersonaType): void {
     if (this.state.selectedPersona === persona) return;
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot(
+      `Alternar Persona para ${persona === 'tech_lead' ? 'Técnico (Beto)' : 'Repórter (Camila)'}`
+    );
     this.state = {
       ...this.state,
       selectedPersona: persona,
@@ -126,7 +141,7 @@ export class ChampionshipStore {
 
   public setCurrentView(view: AppView): void {
     if (this.state.currentView === view) return;
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot(`Navegar para ${view}`);
     this.state = {
       ...this.state,
       currentView: view,
@@ -136,7 +151,7 @@ export class ChampionshipStore {
 
   public setTheme(theme: ThemeType): void {
     if (this.state.theme === theme) return;
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot(`Alternar Tema (${theme === 'dark' ? 'Pit Lane' : 'Arquibancada'})`);
     this.state = {
       ...this.state,
       theme,
@@ -150,7 +165,7 @@ export class ChampionshipStore {
   }
 
   public toggleSimulation(): void {
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot(this.state.isSimulationPaused ? 'Retomar Simulação' : 'Pausar Simulação');
     this.state = {
       ...this.state,
       isSimulationPaused: !this.state.isSimulationPaused,
@@ -162,7 +177,10 @@ export class ChampionshipStore {
     const results = this.state.raceResults[raceNumber];
     if (!results) return;
 
-    this.pushUndoSnapshot();
+    const drv = this.state.drivers.find((d) => d.id === driverId);
+    const stratLabel =
+      strategy === 'attack' ? 'Ataque' : strategy === 'save_battery' ? 'Poupar Bateria' : 'Normal';
+    this.pushUndoSnapshot(`Estratégia ${drv?.name ?? driverId} → ${stratLabel}`);
     const updatedResults = results.map((r) => {
       if (r.driverId !== driverId) return r;
 
@@ -223,7 +241,7 @@ export class ChampionshipStore {
       return false;
     }
 
-    this.pushUndoSnapshot();
+    this.pushUndoSnapshot(`Avançar Prova ${raceNumber} para Volta ${race.currentLap + 1}`);
     const nextLapNumber = race.currentLap + 1;
     const isFinalLap = nextLapNumber >= race.totalLaps;
     const remainingAfterThisLap = Math.max(0, race.totalLaps - nextLapNumber);
@@ -337,7 +355,8 @@ export class ChampionshipStore {
     const results = this.state.raceResults[raceNumber];
     if (!results) return;
 
-    this.pushUndoSnapshot();
+    const pitDriver = this.state.drivers.find((d) => d.id === driverId);
+    this.pushUndoSnapshot(`Pit Stop de ${pitDriver?.name ?? driverId} (BAT-02)`);
     const nextBatteryId = 'BAT-02';
 
     const updatedResults = results.map((r) => {

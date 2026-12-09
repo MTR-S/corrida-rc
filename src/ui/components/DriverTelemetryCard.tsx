@@ -1,5 +1,15 @@
-import React from 'react';
-import { Gauge, Zap, CheckCircle2, AlertTriangle, AlertOctagon, Trophy } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  Zap,
+  CheckCircle2,
+  AlertTriangle,
+  AlertOctagon,
+  Trophy,
+  Wrench,
+  Lock,
+  ChevronDown,
+  ChevronUp,
+} from 'lucide-react';
 import { Driver, DriverRaceResult, LapTelemetry, PaceStrategy, Race } from '../../domain/types';
 import { BatteryHealthBadge } from './SemanticBadge';
 
@@ -8,9 +18,10 @@ interface DriverTelemetryCardProps {
   result?: DriverRaceResult;
   teammateResult?: DriverRaceResult;
   race?: Race;
-  badgeBgColor?: string;
+  isPrimaryDriver?: boolean;
   isFastestOfDuo?: boolean;
   onStrategyChange: (driverId: string, strategy: PaceStrategy) => void;
+  onPitStop?: (driverId: string) => void;
 }
 
 export const computeLast3LapsAvgSeconds = (laps?: LapTelemetry[]): number | null => {
@@ -37,10 +48,15 @@ export const DriverTelemetryCard: React.FC<DriverTelemetryCardProps> = ({
   result,
   teammateResult,
   race,
-  badgeBgColor = 'bg-red-600',
+  isPrimaryDriver = true,
   isFastestOfDuo = false,
   onStrategyChange,
+  onPitStop,
 }) => {
+  // Progressive Disclosure: menu de bateria e estratégia abre sob demanda ao clicar no botão
+  const [showBatteryMenu, setShowBatteryMenu] = useState(false);
+  const [showDiagnostic, setShowDiagnostic] = useState(false);
+
   const telemetry = result?.batteryTelemetry;
   const isLive = race?.status === 'in_progress';
   const batteryHealth = telemetry?.health ?? 'ideal';
@@ -56,98 +72,179 @@ export const DriverTelemetryCard: React.FC<DriverTelemetryCardProps> = ({
   const bestLapDelta = formatDeltaSeconds(result?.bestLapTimeSeconds, teammateResult?.bestLapTimeSeconds);
   const avg3Delta = formatDeltaSeconds(myAvg3, mateAvg3);
 
-  // Detect pacing drop over last 3 laps
   const laps = result?.laps || [];
   const hasPacingDrop =
     laps.length >= 3 &&
     laps[laps.length - 1].lapTimeSeconds > laps[laps.length - 2].lapTimeSeconds &&
     laps[laps.length - 2].lapTimeSeconds > laps[laps.length - 3].lapTimeSeconds;
 
+  const chargePercent = telemetry?.chargePercent ?? 0;
+  const drainPerLap = telemetry?.drainPerLap ?? 4.2;
+  const neededForFinishPercent = Math.min(96, Math.max(0, Math.round(remainingLaps * drainPerLap)));
+
+  const estLapsAttack = Math.max(0, Math.floor(chargePercent / 5.5));
+  const estLapsNormal = Math.max(0, Math.floor(chargePercent / 4.2));
+  const estLapsSave = Math.max(0, Math.floor(chargePercent / 3.2));
+  const attackCausesCutoff = isLive && remainingLaps > 0 && estLapsAttack < remainingLaps;
+  const projectedCutoffLap = Math.min(
+    race?.totalLaps ?? 20,
+    (result?.lapsCompleted ?? 14) + estLapsAttack
+  );
+  const isSaveRecommended = isLive && !canCompleteRace && result?.paceStrategy !== 'save_battery';
+  const canDoPitStop = isLive && Boolean(onPitStop) && result?.activeBatteryId !== 'BAT-02';
+  const strategyLabel =
+    result?.paceStrategy === 'attack'
+      ? 'Ataque'
+      : result?.paceStrategy === 'save_battery'
+      ? 'Poupar Bateria'
+      : 'Normal';
+
   const batteryBarColor =
     batteryHealth === 'ideal'
-      ? 'bg-emerald-500'
+      ? 'bg-[#16A34A]'
       : batteryHealth === 'warning'
-      ? 'bg-amber-500'
-      : 'bg-rose-500';
+      ? 'bg-[#EAB308]'
+      : 'bg-[#DC2626]';
+
+  const cardBorderColor =
+    batteryHealth === 'critical'
+      ? 'border-[#DC2626]'
+      : batteryHealth === 'warning'
+      ? 'border-[#EAB308]'
+      : 'border-[#44403C]';
+
+  const isInPointsZone = (result?.position ?? 99) <= 5;
 
   return (
     <div
       data-testid={`driver-telemetry-card-${driver.id}`}
-      className="bg-slate-800/80 border border-slate-700 rounded-xl p-5 shadow-md space-y-4"
+      className={`bg-[#1C1917] border ${cardBorderColor} rounded-xl p-4 shadow-md space-y-3`}
     >
-      <div className="flex items-center justify-between border-b border-slate-700 pb-3">
-        <div>
-          <div className="flex items-center gap-2 flex-wrap">
+      {/* Cabeçalho Compacto do Piloto */}
+      <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#292524]">
+        <div className="flex items-center gap-2 min-w-0 flex-wrap">
+          <span
+            data-testid="driver-number-badge"
+            className={`px-2 py-0.5 rounded-md bg-[#292524] text-[#FAFAF9] font-mono font-extrabold text-xs border-2 ${
+              isPrimaryDriver ? 'border-[#EA580C]' : 'border-[#44403C]'
+            }`}
+          >
+            #{driver.number}
+          </span>
+          <h3
+            className="text-base font-extrabold text-[#FAFAF9] truncate"
+            title={driver.carModel}
+          >
+            {driver.name}
+          </h3>
+          {isFastestOfDuo && (
             <span
-              className={`w-6 h-6 rounded-full ${badgeBgColor} text-white font-bold text-xs flex items-center justify-center`}
+              title="Melhor volta da dupla nesta prova"
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-[#16A34A]/15 text-[#16A34A] border border-[#16A34A]/50"
             >
-              #{driver.number}
+              <Trophy className="w-3 h-3 shrink-0" aria-hidden="true" />
+              <span>Recorde</span>
             </span>
-            <h3 className="text-base font-bold text-slate-100">{driver.name}</h3>
-            {isFastestOfDuo && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-950/90 text-emerald-300 border border-emerald-700">
-                <Trophy className="w-3 h-3 text-emerald-400" />
-                <span>Melhor Volta da Dupla</span>
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-slate-400 mt-0.5">{driver.carModel}</p>
+          )}
         </div>
-        <div className="text-right">
-          <span className="text-xs text-slate-400">Posição Atual</span>
-          <div className="text-2xl font-black text-sky-400">
-            P{result?.position ?? '—'}
-          </div>
+
+        <div
+          className={`px-2.5 py-0.5 rounded-lg bg-[#292524] border font-mono tabular-nums text-lg font-black shrink-0 ${
+            isInPointsZone
+              ? 'border-[#EA580C] text-[#FAFAF9]'
+              : 'border-[#44403C] text-[#A8A29E]'
+          }`}
+          title="Posição Atual na Prova"
+        >
+          P{result?.position ?? '—'}
         </div>
       </div>
 
-      {/* Telemetria de Voltas e Deltas entre Companheiros */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
-        <div className="bg-slate-900/80 p-2.5 rounded-lg border border-slate-700/60">
-          <span className="text-slate-400 block text-[11px]">Última Volta</span>
-          <span className="text-sm font-bold font-mono text-slate-200 mt-0.5 block">
+      {/* 4 KPIs Numéricos Enxutos */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-left text-xs">
+        <div className="bg-[#292524] px-2.5 py-2 rounded-lg border border-[#44403C]">
+          <span className="text-[#A8A29E] block text-[10px] font-semibold">Última</span>
+          <span className="text-sm font-bold font-mono tabular-nums text-[#FAFAF9] block">
             {result?.lastLapFormatted ?? '—'}
           </span>
-          <span className="text-[10px] font-mono text-slate-400 block mt-0.5">
+          <span className="text-[10px] font-mono tabular-nums text-[#78716C] block">
             Δ Dupla: {lastLapDelta}
           </span>
         </div>
-        <div className="bg-slate-900/80 p-2.5 rounded-lg border border-slate-700/60">
-          <span className="text-slate-400 block text-[11px]">Média Últimas 3v</span>
-          <span className="text-sm font-bold font-mono text-amber-300 mt-0.5 block">
+
+        <div className="bg-[#292524] px-2.5 py-2 rounded-lg border border-[#44403C]">
+          <span className="text-[#A8A29E] block text-[10px] font-semibold">Média 3v</span>
+          <span className="text-sm font-bold font-mono tabular-nums text-[#FAFAF9] block">
             {computeLast3LapsAvg(result?.laps)}
           </span>
-          <span className="text-[10px] font-mono text-slate-400 block mt-0.5">
-            Δ Média: {avg3Delta}
+          <span className="text-[10px] font-mono tabular-nums text-[#78716C] block">
+            {avg3Delta}
           </span>
         </div>
-        <div className="bg-slate-900/80 p-2.5 rounded-lg border border-slate-700/60">
-          <span className="text-slate-400 block text-[11px]">Melhor Volta</span>
-          <span className="text-sm font-bold font-mono text-emerald-400 mt-0.5 block">
+
+        <div className="bg-[#292524] px-2.5 py-2 rounded-lg border border-[#44403C]">
+          <span className="text-[#A8A29E] block text-[10px] font-semibold">Melhor</span>
+          <span className="text-sm font-bold font-mono tabular-nums text-[#16A34A] block">
             {result?.bestLapFormatted ?? '—'}
           </span>
-          <span className="text-[10px] font-mono text-slate-400 block mt-0.5">
-            Δ Melhor: {bestLapDelta}
+          <span className="text-[10px] font-mono tabular-nums text-[#78716C] block">
+            {bestLapDelta}
           </span>
         </div>
-        <div className="bg-slate-900/80 p-2.5 rounded-lg border border-slate-700/60">
-          <span className="text-slate-400 block text-[11px]">Ritmo Estimado</span>
-          <span className="text-sm font-bold font-mono text-sky-300 mt-0.5 block">
+
+        <div
+          className={`px-2.5 py-2 rounded-lg border ${
+            hasPacingDrop
+              ? 'bg-[#EA580C]/15 border-[#EA580C]'
+              : 'bg-[#16A34A]/15 border-[#16A34A]/60'
+          }`}
+        >
+          <span
+            className={`block text-[10px] font-bold ${
+              hasPacingDrop ? 'text-[#F97316]' : 'text-[#16A34A]'
+            }`}
+          >
+            Ritmo
+          </span>
+          <span className="text-sm font-bold font-mono tabular-nums text-[#FAFAF9] block">
             {result?.estimatedLapFormatted ?? result?.lastLapFormatted ?? '—'}
           </span>
-          <span className="text-[10px] text-slate-400 block mt-0.5">
-            {hasPacingDrop ? 'Queda nas 3v' : 'Ritmo estável'}
+          <span
+            className={`text-[10px] font-semibold block ${
+              hasPacingDrop ? 'text-[#EAB308]' : 'text-[#16A34A]'
+            }`}
+          >
+            {hasPacingDrop ? 'Queda nas 3v' : 'Estável'}
           </span>
         </div>
       </div>
 
-      {/* Autonomia da Bateria e Projeção até a Volta 20 */}
-      <div className="bg-slate-900/80 p-3 rounded-lg border border-slate-700/60 space-y-2">
-        <div className="flex items-center justify-between text-xs flex-wrap gap-1">
-          <span className="font-semibold text-slate-300 flex items-center gap-1.5">
-            <Zap className="w-3.5 h-3.5 text-amber-400" />
-            Bateria Ativa ({result?.activeBatteryId ?? 'BAT-01'})
+      {/* Botão Gatilho do Menu de Bateria & Estratégia (abre sob demanda ao clique do técnico) */}
+      <button
+        type="button"
+        data-testid="toggle-battery-menu-btn"
+        onClick={() => setShowBatteryMenu((prev) => !prev)}
+        aria-expanded={showBatteryMenu}
+        aria-label={`Abrir ou fechar menu de bateria e estratégia de ${driver.name}`}
+        className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg border transition text-left ${
+          showBatteryMenu
+            ? 'bg-[#292524] border-[#F97316] text-[#FAFAF9]'
+            : batteryHealth === 'critical'
+            ? 'bg-[#DC2626]/12 border-[#DC2626]/70 hover:border-[#DC2626] text-[#FAFAF9]'
+            : batteryHealth === 'warning'
+            ? 'bg-[#EAB308]/12 border-[#EAB308]/60 hover:border-[#F97316] text-[#FAFAF9]'
+            : 'bg-[#292524] border-[#44403C] hover:border-[#F97316] text-[#FAFAF9]'
+        }`}
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <Zap className="w-4 h-4 text-[#F97316] shrink-0" aria-hidden="true" />
+          <span className="text-xs font-bold truncate">Bateria &amp; Ritmo</span>
+          <span className="text-[11px] font-mono text-[#A8A29E] shrink-0">
+            {result?.activeBatteryId ?? 'BAT-01'} • {chargePercent}%
           </span>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
           {telemetry && (
             <BatteryHealthBadge
               health={telemetry.health}
@@ -155,99 +252,276 @@ export const DriverTelemetryCard: React.FC<DriverTelemetryCardProps> = ({
               lapsRemaining={telemetry.estimatedLapsRemaining}
             />
           )}
-        </div>
-        <div className="w-full bg-slate-800 rounded-full h-2.5 overflow-hidden">
-          <div
-            className={`h-2.5 rounded-full transition-all ${batteryBarColor}`}
-            style={{ width: `${telemetry?.chargePercent ?? 0}%` }}
-          />
-        </div>
-        <div className="flex justify-between text-[11px] text-slate-400 flex-wrap gap-1">
-          <span>Carga: {telemetry?.chargePercent ?? 0}%</span>
-          <span>Tensão: {telemetry?.voltage ?? 7.4}V</span>
-          <span>Consumo: ~{telemetry?.drainPerLap ?? 4.2}%/v</span>
-          <span>Voltas feitas: {telemetry?.lapsCompleted ?? 0}</span>
-        </div>
-
-        {/* Diagnóstico visual de conclusão até a Volta 20 */}
-        {isLive && telemetry && (
-          <div
-            className={`mt-2 p-2 rounded-lg border text-xs flex items-center gap-2 font-semibold ${
-              canCompleteRace
-                ? 'bg-emerald-950/60 border-emerald-700/70 text-emerald-300'
-                : isMarginalBattery
-                ? 'bg-amber-950/60 border-amber-700/70 text-amber-300'
-                : 'bg-rose-950/70 border-rose-700/80 text-rose-300'
-            }`}
-          >
-            {canCompleteRace ? (
-              <>
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>
-                  Projeção Volta 20: Completa as {remainingLaps} voltas restantes com segurança (~{estLaps} voltas de autonomia).
-                </span>
-              </>
-            ) : isMarginalBattery ? (
-              <>
-                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
-                <span>
-                  Projeção Volta 20: Limite de autonomia (~{estLaps}v estimadas p/ {remainingLaps}v restantes) — Recomenda-se Poupar Bateria.
-                </span>
-              </>
+          <span className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#A8A29E]">
+            <span className="hidden sm:inline">{showBatteryMenu ? 'Fechar' : 'Opções'}</span>
+            {showBatteryMenu ? (
+              <ChevronUp className="w-4 h-4 text-[#F97316]" aria-hidden="true" />
             ) : (
-              <>
-                <AlertOctagon className="w-4 h-4 text-rose-400 shrink-0" />
-                <span>
-                  Projeção Volta 20: Bateria insuficiente (~{estLaps}v estimadas p/ {remainingLaps}v restantes) — Risco de pane seca antes da Volta 20!
+              <ChevronDown className="w-4 h-4 text-[#A8A29E]" aria-hidden="true" />
+            )}
+          </span>
+        </div>
+      </button>
+
+      {/* Menu Expansível de Bateria & Estratégia (visível somente quando o operador abrir) */}
+      {showBatteryMenu && (
+        <div data-testid="battery-menu-drawer" className="space-y-3 pt-0.5">
+          {/* Bloco de Bateria Limpo + Diagnóstico Sob Demanda */}
+          <div className="bg-[#0C0A09]/60 p-3 rounded-lg border border-[#44403C] space-y-2.5">
+            {/* Sub-grid de 4 células numéricas (rótulos de 1 palavra) */}
+            <div
+              data-testid="battery-metrics-grid"
+              className="grid grid-cols-4 gap-1.5 text-xs"
+            >
+              <div className="bg-[#292524] px-2 py-1 rounded border border-[#44403C]">
+                <span className="text-[9px] uppercase text-[#78716C] block">Pack</span>
+                <span className="font-mono font-bold text-[#FAFAF9] text-[11px]">{result?.activeBatteryId ?? 'BAT-01'}</span>
+              </div>
+              <div className="bg-[#292524] px-2 py-1 rounded border border-[#44403C]">
+                <span className="text-[9px] uppercase text-[#78716C] block">Voltas</span>
+                <span className="font-mono font-bold text-[#FAFAF9] text-[11px]">{telemetry?.lapsCompleted ?? 0} voltas</span>
+              </div>
+              <div className="bg-[#292524] px-2 py-1 rounded border border-[#44403C]">
+                <span className="text-[9px] uppercase text-[#78716C] block">Tensão</span>
+                <span className="font-mono font-bold text-[#FAFAF9] text-[11px]">
+                  {(telemetry?.voltage ?? 7.4).toFixed(2)} V
                 </span>
-              </>
+              </div>
+              <div className="bg-[#292524] px-2 py-1 rounded border border-[#44403C]">
+                <span className="text-[9px] uppercase text-[#78716C] block">Uso</span>
+                <span className="font-mono font-bold text-[#FAFAF9] text-[11px]">{drainPerLap} %/volta</span>
+              </div>
+            </div>
+
+            {/* Barra Física LiPo 2S */}
+            <div className="space-y-1">
+              <div
+                data-testid="battery-lipo-bar"
+                className="relative w-full h-3 rounded bg-[#292524] border border-[#44403C] overflow-hidden"
+                aria-label={`Carga da bateria em ${chargePercent}%`}
+              >
+                <div
+                  className="absolute inset-y-0 left-0 bg-[#DC2626]/20 pointer-events-none"
+                  style={{ width: '20%' }}
+                />
+                <div
+                  className={`h-full transition-all duration-300 ${batteryBarColor}`}
+                  style={{ width: `${Math.min(100, Math.max(0, chargePercent))}%` }}
+                />
+                <div
+                  data-testid="lipo-cutoff-marker"
+                  className="absolute inset-y-0 w-0.5 bg-[#DC2626]"
+                  style={{ left: '20%' }}
+                  title="Corte ESC: 20% (6.6 V)"
+                />
+                {isLive && (
+                  <div
+                    data-testid="lipo-target-v20-marker"
+                    className="absolute inset-y-0 w-0.5 bg-[#FAFAF9]"
+                    style={{ left: `${neededForFinishPercent}%` }}
+                    title={`Meta V20: ~${neededForFinishPercent}%`}
+                  />
+                )}
+              </div>
+
+              <div className="flex items-center justify-between text-[10px] text-[#A8A29E] gap-2">
+                <span className="font-mono font-bold text-[#FAFAF9]">Carga Atual: {chargePercent}%</span>
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-sm bg-[#DC2626]" aria-hidden="true" />
+                    Corte ESC: 20% (6.6 V)
+                  </span>
+                  {isLive && (
+                    <span className="inline-flex items-center gap-1 text-[#FAFAF9]">
+                      <span className="w-1.5 h-1.5 rounded-sm bg-[#FAFAF9]" aria-hidden="true" />
+                      Meta V20: ~{neededForFinishPercent}%
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Faixa Compacta de Status + Botão "Diagnóstico" + Pit Stop Direto */}
+            {isLive && telemetry && (
+              <div className="space-y-2">
+                <div
+                  className={`px-2.5 py-2 rounded-lg border text-[11px] flex items-center justify-between gap-2 flex-wrap ${
+                    canCompleteRace
+                      ? 'bg-[#16A34A]/12 border-[#16A34A]/45 text-[#FAFAF9]'
+                      : isMarginalBattery
+                      ? 'bg-[#EAB308]/12 border-[#EAB308]/60 text-[#FAFAF9]'
+                      : 'bg-[#DC2626]/15 border-[#DC2626]/70 text-[#FAFAF9]'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 font-semibold min-w-0">
+                    {canCompleteRace ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A] shrink-0" aria-hidden="true" />
+                    ) : isMarginalBattery ? (
+                      <AlertTriangle className="w-3.5 h-3.5 text-[#EAB308] shrink-0" aria-hidden="true" />
+                    ) : (
+                      <AlertOctagon className="w-3.5 h-3.5 text-[#DC2626] shrink-0" aria-hidden="true" />
+                    )}
+                    <span className="truncate">
+                      {canCompleteRace
+                        ? `Completa as ${remainingLaps} voltas restantes com segurança (~${estLaps} voltas de autonomia)`
+                        : isMarginalBattery
+                        ? `Limite de autonomia (~${estLaps}v p/ ${remainingLaps}v restantes)`
+                        : `Bateria insuficiente (~${estLaps}v estimadas p/ ${remainingLaps}v restantes)`}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {!canCompleteRace && canDoPitStop && (
+                      <button
+                        type="button"
+                        data-testid="pit-stop-action-btn"
+                        onClick={() => onPitStop?.(driver.id)}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#292524] hover:bg-[#1C1917] text-[#FAFAF9] border border-[#F97316] text-[10px] font-bold transition"
+                        title="Chamar aos boxes (+15s) para instalar BAT-02 com 100% / 7.40 V"
+                      >
+                        <Wrench className="w-3 h-3 text-[#F97316]" aria-hidden="true" />
+                        <span>Box (+15s)</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      data-testid="toggle-diagnostic-btn"
+                      onClick={() => setShowDiagnostic((prev) => !prev)}
+                      aria-expanded={showDiagnostic}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#292524] hover:border-[#F97316] text-[#A8A29E] hover:text-[#FAFAF9] border border-[#44403C] text-[10px] font-semibold transition"
+                    >
+                      <span>{showDiagnostic ? 'Ocultar' : 'Diagnóstico'}</span>
+                      {showDiagnostic ? (
+                        <ChevronUp className="w-3 h-3" aria-hidden="true" />
+                      ) : (
+                        <ChevronDown className="w-3 h-3" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Painel Expandido Sob Demanda (3 Passos de Nielsen H9) */}
+                {showDiagnostic && (
+                  <div
+                    data-testid="battery-diagnostic-3steps"
+                    className="p-2.5 rounded-lg bg-[#292524] border border-[#44403C] text-[11px] space-y-1 text-[#FAFAF9]"
+                  >
+                    <p>
+                      <strong className="text-[#A8A29E]">Sintoma:</strong>{' '}
+                      {hasPacingDrop
+                        ? `Queda contínua nas últimas 3 voltas (${result?.lastLapFormatted ?? '—'}).`
+                        : `Ritmo estável (${result?.lastLapFormatted ?? '—'}).`}
+                    </p>
+                    <p>
+                      <strong className="text-[#A8A29E]">Causa:</strong>{' '}
+                      Tensão em <strong className="font-mono">{telemetry.voltage.toFixed(2)} V</strong> ({chargePercent}%) com consumo de {drainPerLap} %/volta (~{estLaps}v estimadas p/ {remainingLaps}v restantes).
+                    </p>
+                    <p>
+                      <strong className="text-[#A8A29E]">Recuperação:</strong>{' '}
+                      {canCompleteRace
+                        ? 'Nenhuma ação necessária — autonomia cobre a prova com margem.'
+                        : `Selecione "Poupar Bateria" (~${estLapsSave}v, mantém posição) ou clique em "Box (+15s)" para instalar BAT-02 (100% / 7.40 V).`}
+                    </p>
+                  </div>
+                )}
+              </div>
             )}
           </div>
-        )}
-      </div>
 
-      {/* Seletor de Ritmo (Interativo na Prova 4 Ao Vivo) */}
-      {isLive && (
-        <div className="space-y-1.5 pt-1">
-          <span className="text-xs font-semibold text-slate-300 flex items-center gap-1">
-            <Gauge className="w-3.5 h-3.5 text-sky-400" />
-            Estratégia de Ritmo ({driver.name}):
-          </span>
-          <div className="grid grid-cols-3 gap-2">
-            <button
-              onClick={() => onStrategyChange(driver.id, 'attack')}
-              aria-label={`Estratégia Ataque para ${driver.name}`}
-              className={`py-1.5 px-2 rounded-lg text-xs font-bold transition border ${
-                result?.paceStrategy === 'attack'
-                  ? 'bg-rose-600 text-white border-rose-400 shadow'
-                  : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'
-              }`}
-            >
-              Ataque
-            </button>
-            <button
-              onClick={() => onStrategyChange(driver.id, 'normal')}
-              aria-label={`Estratégia Normal para ${driver.name}`}
-              className={`py-1.5 px-2 rounded-lg text-xs font-bold transition border ${
-                result?.paceStrategy === 'normal'
-                  ? 'bg-sky-600 text-white border-sky-400 shadow'
-                  : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'
-              }`}
-            >
-              Normal
-            </button>
-            <button
-              onClick={() => onStrategyChange(driver.id, 'save_battery')}
-              aria-label={`Estratégia Poupar Bateria para ${driver.name}`}
-              className={`py-1.5 px-2 rounded-lg text-xs font-bold transition border ${
-                result?.paceStrategy === 'save_battery'
-                  ? 'bg-emerald-600 text-white border-emerald-400 shadow'
-                  : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'
-              }`}
-            >
-              Poupar Bateria
-            </button>
-          </div>
+          {/* Seletor de Ritmo Ultra-Limpo */}
+          {isLive ? (
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => onStrategyChange(driver.id, 'attack')}
+                aria-label={`Estratégia Ataque para ${driver.name}`}
+                aria-pressed={result?.paceStrategy === 'attack'}
+                className={`px-2.5 py-2 rounded-lg text-left transition border flex flex-col gap-0.5 ${
+                  result?.paceStrategy === 'attack'
+                    ? 'bg-[#DC2626] text-[#FAFAF9] border-[#FAFAF9]'
+                    : attackCausesCutoff
+                    ? 'bg-[#292524] text-[#A8A29E] border-dashed border-[#DC2626]/70 hover:border-[#DC2626]'
+                    : 'bg-[#292524] text-[#A8A29E] border-[#44403C] hover:text-[#FAFAF9] hover:border-[#F97316]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs font-extrabold">Ataque</span>
+                  {attackCausesCutoff && (
+                    <span
+                      data-testid="attack-risk-warning"
+                      className="text-[9px] font-bold text-[#EAB308] inline-flex items-center gap-0.5"
+                      title={`Risco de corte de bateria na Volta ${projectedCutoffLap}`}
+                    >
+                      <AlertTriangle className="w-2.5 h-2.5" aria-hidden="true" />
+                      V{projectedCutoffLap}
+                    </span>
+                  )}
+                </div>
+                <span className="text-[10px] font-mono opacity-85">−0.35s/v • ~{estLapsAttack}v</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onStrategyChange(driver.id, 'normal')}
+                aria-label={`Estratégia Normal para ${driver.name}`}
+                aria-pressed={result?.paceStrategy === 'normal'}
+                className={`px-2.5 py-2 rounded-lg text-left transition border flex flex-col gap-0.5 ${
+                  result?.paceStrategy === 'normal'
+                    ? 'bg-[#292524] text-[#FAFAF9] border-[#FAFAF9]'
+                    : 'bg-[#292524] text-[#A8A29E] border-[#44403C] hover:text-[#FAFAF9] hover:border-[#F97316]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs font-extrabold flex items-center gap-1">
+                    {result?.paceStrategy === 'normal' && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#0284C7]" aria-hidden="true" />
+                    )}
+                    Normal
+                  </span>
+                  {result?.paceStrategy === 'normal' && (
+                    <span className="text-[9px] font-bold text-[#0284C7]">ATUAL</span>
+                  )}
+                </div>
+                <span className="text-[10px] font-mono opacity-85">Base • ~{estLapsNormal}v</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onStrategyChange(driver.id, 'save_battery')}
+                aria-label={`Estratégia Poupar Bateria para ${driver.name}`}
+                aria-pressed={result?.paceStrategy === 'save_battery'}
+                className={`px-2.5 py-2 rounded-lg text-left transition border flex flex-col gap-0.5 ${
+                  result?.paceStrategy === 'save_battery'
+                    ? 'bg-[#16A34A] text-[#FAFAF9] border-[#FAFAF9]'
+                    : isSaveRecommended
+                    ? 'bg-[#EA580C] text-[#FAFAF9] border-[#F97316] hover:bg-[#F97316]'
+                    : 'bg-[#292524] text-[#A8A29E] border-[#44403C] hover:text-[#FAFAF9] hover:border-[#F97316]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-xs font-extrabold">Poupar Bateria</span>
+                  {result?.paceStrategy === 'save_battery' ? (
+                    <span className="text-[9px] font-bold">ATUAL</span>
+                  ) : isSaveRecommended ? (
+                    <span className="px-1 rounded bg-[#FAFAF9] text-[#EA580C] text-[8.5px] font-black">
+                      RECOMENDADO
+                    </span>
+                  ) : null}
+                </div>
+                <span className="text-[10px] font-mono opacity-95">
+                  +0.40s/v • ~{estLapsSave}v{estLapsSave >= remainingLaps ? ' ✓' : ''}
+                </span>
+              </button>
+            </div>
+          ) : race?.status === 'completed' ? (
+            <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#292524]/70 border border-[#44403C] text-[11px] text-[#A8A29E]">
+              <span className="inline-flex items-center gap-1.5">
+                <Lock className="w-3 h-3 text-[#78716C]" aria-hidden="true" />
+                <span>Ritmo final: <strong className="text-[#FAFAF9]">{strategyLabel}</strong></span>
+              </span>
+            </div>
+          ) : null}
         </div>
       )}
     </div>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { Keyboard, ChevronDown, ChevronUp } from 'lucide-react';
 import { ChampionshipStore } from '../domain/ChampionshipStore';
 import { Header } from './components/Header';
 import { HelpModal } from './components/HelpModal';
@@ -19,6 +20,7 @@ export const App: React.FC<AppProps> = ({ store: propStore }) => {
   const [state, setState] = useState(() => store.getState());
   const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
+  const [showShortcutsBar, setShowShortcutsBar] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Subscribe to store updates
@@ -48,7 +50,7 @@ export const App: React.FC<AppProps> = ({ store: propStore }) => {
     if (!toastMessage) return;
     const timer = setTimeout(() => {
       setToastMessage(null);
-    }, 3000);
+    }, 5000);
     return () => clearTimeout(timer);
   }, [toastMessage]);
 
@@ -161,7 +163,7 @@ export const App: React.FC<AppProps> = ({ store: propStore }) => {
   return (
     <div
       className={`min-h-screen transition-colors duration-200 ${
-        isDark ? 'bg-slate-950 text-slate-100' : 'bg-slate-100 text-slate-900'
+        isDark ? 'bg-[#0C0A09] text-[#FAFAF9]' : 'bg-[#FAFAF9] text-[#1C1917]'
       }`}
     >
       <Header
@@ -171,6 +173,8 @@ export const App: React.FC<AppProps> = ({ store: propStore }) => {
         currentView={state.currentView}
         theme={state.theme}
         canUndo={store.canUndo()}
+        undoCount={store.getUndoCount()}
+        lastUndoLabel={store.getLastUndoLabel()}
         onSelectRace={(num) => store.selectRace(num)}
         onSelectPersona={(persona) => store.selectPersona(persona)}
         onSelectView={(view: AppView) => store.setCurrentView(view)}
@@ -184,15 +188,92 @@ export const App: React.FC<AppProps> = ({ store: propStore }) => {
         {renderActiveView()}
       </main>
 
-      {/* Toast Notification for Immediate Feedback (Bastien & Scapin) */}
+      {/* Progressive Disclosure: Rodapé ultra-enxuto com botão "Atalhos" sob demanda */}
+      <footer
+        data-testid="keyboard-shortcuts-footer"
+        className="border-t border-[#44403C]/60 bg-[#1C1917]/90 mt-4"
+      >
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#A8A29E]">
+          <button
+            type="button"
+            data-testid="toggle-shortcuts-bar-btn"
+            onClick={() => setShowShortcutsBar((prev) => !prev)}
+            aria-expanded={showShortcutsBar}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#292524] hover:border-[#F97316] text-[#FAFAF9] border border-[#44403C] text-[11px] font-semibold transition"
+          >
+            <Keyboard className="w-3.5 h-3.5 text-[#F97316]" aria-hidden="true" />
+            <span>Atalhos de Teclado</span>
+            {showShortcutsBar ? (
+              <ChevronUp className="w-3 h-3" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="w-3 h-3" aria-hidden="true" />
+            )}
+          </button>
+
+          {showShortcutsBar && (
+            <div className="flex items-center gap-3 flex-wrap">
+              <span className="inline-flex items-center gap-1">
+                <kbd className="px-1.5 py-0.5 rounded bg-[#292524] border border-[#44403C] text-[#FAFAF9] font-mono text-[10px]">
+                  1–5
+                </kbd>
+                <span>Provas</span>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="px-1.5 py-0.5 rounded bg-[#292524] border border-[#44403C] text-[#FAFAF9] font-mono text-[10px]">
+                  Espaço
+                </kbd>
+                <span>Pausar/Retomar</span>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="px-1.5 py-0.5 rounded bg-[#292524] border border-[#44403C] text-[#FAFAF9] font-mono text-[10px]">
+                  U
+                </kbd>
+                <span>Desfazer</span>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="px-1.5 py-0.5 rounded bg-[#292524] border border-[#44403C] text-[#FAFAF9] font-mono text-[10px]">
+                  T
+                </kbd>
+                <span>Tema</span>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="px-1.5 py-0.5 rounded bg-[#292524] border border-[#44403C] text-[#FAFAF9] font-mono text-[10px]">
+                  P
+                </kbd>
+                <span>Persona</span>
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <kbd className="px-1.5 py-0.5 rounded bg-[#292524] border border-[#44403C] text-[#FAFAF9] font-mono text-[10px]">
+                  ?
+                </kbd>
+                <span>Regulamento</span>
+              </span>
+            </div>
+          )}
+
+          <span className="text-[10px] text-[#78716C]">IFCE IHC 2026.2</span>
+        </div>
+      </footer>
+
+      {/* Toast Efêmero de Feedback Imediato + Correção Inline (M11: Gestão de Erros) */}
       {toastMessage && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-5 right-5 z-50 flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-slate-900 border border-sky-500/80 text-sky-200 text-xs font-semibold shadow-2xl animate-fade-in"
+          className="fixed bottom-5 right-5 z-50 flex items-center gap-3 px-4 py-2.5 rounded-xl bg-[#1C1917] border border-[#EA580C] text-[#FAFAF9] text-xs font-semibold shadow-2xl"
         >
-          <span className="w-2 h-2 rounded-full bg-sky-400 animate-ping" />
+          <span className="w-2 h-2 rounded-full bg-[#EA580C] shrink-0" aria-hidden="true" />
           <span>{toastMessage}</span>
+          {store.canUndo() && (
+            <button
+              type="button"
+              data-testid="toast-undo-btn"
+              onClick={handleUndo}
+              className="px-2 py-0.5 rounded bg-[#292524] hover:bg-[#0284C7] text-[#FAFAF9] border border-[#0284C7] text-[11px] font-bold transition"
+            >
+              Desfazer (U)
+            </button>
+          )}
         </div>
       )}
 

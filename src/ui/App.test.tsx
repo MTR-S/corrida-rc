@@ -151,4 +151,111 @@ describe('Shell de Navegação da SPA, Temas e Controles Globais (App)', () => {
     fireEvent.keyDown(window, { key: 'u' });
     expect(store.getState().selectedRaceNumber).toBe(4);
   });
+
+  it('Etapa 1 (M03, M05, M09, M18, M24): deve renderizar cabeçalho compacto em 2 linhas com abas oficiais, affordance de persona, tema, contador de desfazer, restaurar e ajuda explícita', () => {
+    render(<App store={store} />);
+
+    // Arquitetura compacta em 2 linhas (sem 3ª barra separada)
+    const row1 = screen.getByTestId('header-row-1');
+    const row2 = screen.getByTestId('header-row-2');
+    expect(row1).toBeInTheDocument();
+    expect(row2).toBeInTheDocument();
+
+    // M18: Abas globais integradas na Linha 1 com nomenclatura oficial
+    expect(within(row1).getByRole('button', { name: /Dashboard Estratégico/i })).toBeInTheDocument();
+    expect(within(row1).getByRole('button', { name: /Baterias & Pilotos/i })).toBeInTheDocument();
+    expect(within(row1).getByRole('button', { name: /Resultados & Classificação/i })).toBeInTheDocument();
+    expect(within(row1).getByRole('button', { name: /Feed da Corrida & Imprensa/i })).toBeInTheDocument();
+
+    // M03: Segmented control explícito de Persona na Linha 1
+    const techBtn = within(row1).getByRole('button', { name: /Técnico \(Beto\)/i });
+    const reporterBtn = within(row1).getByRole('button', { name: /Repórter \(Camila\)/i });
+    expect(techBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(reporterBtn).toHaveAttribute('aria-pressed', 'false');
+
+    // M05: Alternador de tema presente na Linha 1
+    expect(within(row1).getByRole('button', { name: /Alternar tema/i })).toBeInTheDocument();
+
+    // M09: Botão Desfazer desabilitado inicialmente (sem contador) e Restaurar visível
+    const undoBtn = within(row1).getByRole('button', { name: /Desfazer última alteração/i });
+    expect(undoBtn).toBeDisabled();
+    expect(screen.queryByTestId('undo-count-badge')).not.toBeInTheDocument();
+    expect(within(row1).getByRole('button', { name: /Restaurar dados determinísticos/i })).toBeInTheDocument();
+
+    // M24: Botão Ajuda & Regras rotulado explicitamente na Linha 1
+    const helpBtn = within(row1).getByRole('button', { name: /Abrir regulamento do campeonato/i });
+    expect(helpBtn).toHaveTextContent(/Ajuda & Regras/i);
+
+    // Após uma mutação, Desfazer habilita e mostra contador (1)
+    fireEvent.click(within(row2).getByRole('button', { name: /Selecionar Prova 2/i }));
+    expect(store.getUndoCount()).toBe(1);
+    expect(undoBtn).not.toBeDisabled();
+    expect(screen.getByTestId('undo-count-badge')).toHaveTextContent('1');
+
+    // Após clicar em Desfazer, volta para desabilitado e sem contador
+    fireEvent.click(undoBtn);
+    expect(store.getUndoCount()).toBe(0);
+    expect(undoBtn).toBeDisabled();
+    expect(screen.queryByTestId('undo-count-badge')).not.toBeInTheDocument();
+  });
+
+  it('Etapa 6 (M12, M17, M21, M22): deve exibir descrição da última ação reversível no Desfazer, micro-barra de atalhos no rodapé e tags kbd sem redundância visual', () => {
+    render(<App store={store} />);
+
+    // M17 (H3): Inicialmente sem última ação reversível
+    expect(store.getLastUndoLabel()).toBeNull();
+
+    // Abre o menu de bateria de Lucas e executa uma ação tática (Poupar Bateria)
+    const lucasCard = screen.getByTestId('driver-telemetry-card-drv-lucas-silveira');
+    fireEvent.click(within(lucasCard).getByTestId('toggle-battery-menu-btn'));
+    const saveBtn = within(lucasCard).getByRole('button', { name: /Estratégia Poupar Bateria para Lucas Silveira/i });
+    fireEvent.click(saveBtn);
+
+    // M17: Store e botão Desfazer descrevem exatamente a ação que será revertida
+    expect(store.getLastUndoLabel()).toMatch(/Lucas Silveira.*Poupar Bateria/i);
+    const undoBtn = screen.getByRole('button', { name: /Desfazer última alteração/i });
+    expect(undoBtn.getAttribute('title')).toMatch(/Lucas Silveira.*Poupar Bateria/i);
+
+    // M21 (H7) + M22 (H8) + Divulgação Progressiva: Atalhos colapsados por padrão e expandem ao clicar no botão
+    const shortcutsFooter = screen.getByTestId('keyboard-shortcuts-footer');
+    expect(shortcutsFooter).toBeInTheDocument();
+    expect(shortcutsFooter).not.toHaveTextContent(/Espaço/i);
+    fireEvent.click(screen.getByTestId('toggle-shortcuts-bar-btn'));
+    expect(shortcutsFooter).toHaveTextContent(/1–5/);
+    expect(shortcutsFooter).toHaveTextContent(/Espaço/i);
+    expect(shortcutsFooter).toHaveTextContent(/Desfazer/i);
+    expect(shortcutsFooter).toHaveTextContent(/Tema/i);
+    expect(shortcutsFooter).toHaveTextContent(/Persona/i);
+    expect(shortcutsFooter).toHaveTextContent(/Regulamento/i);
+
+    // Desfazer limpa novamente o último rótulo
+    fireEvent.click(undoBtn);
+    expect(store.getLastUndoLabel()).toBeNull();
+  });
+
+  it('deve aplicar a paleta oficial Asphalt & Racing Ember (sem classes legadas slate/purple) nas telas de Baterias, Resultados e Feed', () => {
+    const { container } = render(<App store={store} />);
+    const legacyColorRegex = /\b(?:bg|text|border|ring|from|to|divide)-(?:slate|purple|emerald|amber|rose|sky)-\d+/;
+
+    // 1. Baterias & Pilotos
+    fireEvent.click(screen.getByRole('button', { name: /Baterias & Pilotos/i }));
+    expect(screen.getByText(/Monitor de Autonomia da Bateria/i)).toBeInTheDocument();
+    const mainBatteries = container.querySelector('main')!;
+    expect(mainBatteries.innerHTML).not.toMatch(legacyColorRegex);
+    expect(mainBatteries.innerHTML).toContain('#1C1917');
+
+    // 2. Resultados & Classificação
+    fireEvent.click(screen.getByRole('button', { name: /Resultados & Classificação/i }));
+    expect(screen.getByText(/Resultados Oficiais/i)).toBeInTheDocument();
+    const mainResults = container.querySelector('main')!;
+    expect(mainResults.innerHTML).not.toMatch(legacyColorRegex);
+    expect(mainResults.innerHTML).toContain('#1C1917');
+
+    // 3. Feed da Corrida & Imprensa
+    fireEvent.click(screen.getByRole('button', { name: /Feed da Corrida & Imprensa/i }));
+    expect(screen.getByText(/Publicador Oficial de Equipe/i)).toBeInTheDocument();
+    const mainFeed = container.querySelector('main')!;
+    expect(mainFeed.innerHTML).not.toMatch(legacyColorRegex);
+    expect(mainFeed.innerHTML).toContain('#1C1917');
+  });
 });

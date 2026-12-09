@@ -14,12 +14,12 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Accessible focus ring */
+/* Accessible focus ring — Asphalt & Racing Ember (brand-ember-500: #F97316) */
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid #38bdf8;
+  outline: 2px solid #F97316;
   outline-offset: 2px;
 }

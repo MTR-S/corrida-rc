@@ -1,6 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
-  Wrench,
   Play,
   Pause,
   FastForward,
@@ -10,6 +9,12 @@ import {
   RefreshCw,
   Timer,
   Users,
+  Gauge,
+  Info,
+  ArrowUpDown,
+  ChevronDown,
+  ChevronUp,
+  ChevronRight,
 } from 'lucide-react';
 import { ChampionshipStore } from '../../domain/ChampionshipStore';
 import { PaceStrategy } from '../../domain/types';
@@ -21,6 +26,13 @@ interface DashboardViewProps {
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({ store, onShowToast }) => {
+  const [lapFilter, setLapFilter] = useState<'last5' | 'all' | 'alerts'>('last5');
+  const [lapSortOrder, setLapSortOrder] = useState<'desc' | 'asc'>('desc');
+  const [lapDensity, setLapDensity] = useState<'compact' | 'detailed'>('compact');
+  // Progressive Disclosure: regras e legendas detalhadas sob demanda
+  const [showScoringRule, setShowScoringRule] = useState(false);
+  const [showTableLegend, setShowTableLegend] = useState(false);
+
   const state = store.getState();
   const raceNumber = state.selectedRaceNumber;
   const race = state.races[raceNumber];
@@ -65,6 +77,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ store, onShowToast
     onShowToast(`Estratégia de ${drv?.name ?? 'Piloto'} alterada para ${stratName}.`);
   };
 
+  const handlePitStop = (driverId: string) => {
+    store.performPitStop(raceNumber, driverId);
+    const drv = state.drivers.find((d) => d.id === driverId);
+    onShowToast(`Pit Stop executado para ${drv?.name ?? 'Piloto'}: BAT-02 instalada (100% / 7.40 V, +15s).`);
+  };
+
   const handleAdvanceLap = () => {
     const advanced = store.advanceSimulationLap(raceNumber);
     if (advanced) {
@@ -87,35 +105,243 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ store, onShowToast
   const lapsA = resultA?.laps || [];
   const lapsB = resultB?.laps || [];
   const maxLapCount = Math.max(lapsA.length, lapsB.length);
+  const selectedTeamIndex = state.teams.findIndex((t) => t.id === selectedTeam.id);
+  const lapsRemainingInRace = race ? Math.max(0, race.totalLaps - race.currentLap) : 0;
+
+  const scoringRules: { pos: number; label: string; pts: number; isOverflow?: boolean }[] = [
+    { pos: 1, label: '1º:10', pts: 10 },
+    { pos: 2, label: '2º:6', pts: 6 },
+    { pos: 3, label: '3º:3', pts: 3 },
+    { pos: 4, label: '4º:2', pts: 2 },
+    { pos: 5, label: '5º:1', pts: 1 },
+    { pos: 6, label: '6º+:0', pts: 0, isOverflow: true },
+  ];
+
+  const isRuleHighlighted = (rule: { pos: number; isOverflow?: boolean }) => {
+    const posA = resultA?.position;
+    const posB = resultB?.position;
+    if (rule.isOverflow) {
+      return (posA !== undefined && posA >= 6) || (posB !== undefined && posB >= 6);
+    }
+    return posA === rule.pos || posB === rule.pos;
+  };
+
+  const scrollToSection = (sectionId: string) => {
+    const el = document.getElementById(sectionId);
+    if (el && typeof el.scrollIntoView === 'function') {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
 
   return (
     <div className="space-y-6">
-      {/* Banner de Contexto do Técnico de Equipe + Seletor de Equipe + Controles de Simulação */}
-      <div className="bg-slate-800/80 border border-slate-700 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4 shadow-sm">
-        <div className="flex items-center gap-3 flex-wrap">
-          <div className="p-2.5 rounded-lg bg-red-600/20 text-red-400 border border-red-500/30">
-            <Wrench className="w-5 h-5" />
-          </div>
-          <div>
-            <h2 className="text-base font-bold text-slate-100 flex items-center gap-2 flex-wrap">
-              <span>Painel Estratégico — {selectedTeam.teamPrincipal}</span>
-              <span className="text-xs px-2 py-0.5 rounded bg-red-950 text-red-300 border border-red-800 font-semibold">
-                {selectedTeam.name} ({selectedTeam.shortCode})
-              </span>
-            </h2>
-            <p className="text-xs text-slate-400">
-              Alta densidade informacional e leitura instantânea (&lt; 5 segundos) da dupla de pilotos.
-            </p>
-          </div>
+      {/* Mapa Visual das 3 Sessões — Deixa a estrutura do Dashboard clara de cara */}
+      <nav
+        data-testid="dashboard-section-nav"
+        aria-label="Mapa das sessões do dashboard"
+        className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5"
+      >
+        <button
+          type="button"
+          onClick={() => scrollToSection('sec-global')}
+          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#1C1917] hover:bg-[#292524] border border-[#EA580C]/60 text-xs font-bold text-[#FAFAF9] transition whitespace-nowrap"
+        >
+          <span className="px-1.5 py-0.5 rounded bg-[#EA580C] text-[#FAFAF9] font-mono text-[10px] font-black leading-none">
+            01
+          </span>
+          <span>Panorama Global</span>
+        </button>
+
+        <ChevronRight className="w-3.5 h-3.5 text-[#78716C] shrink-0" aria-hidden="true" />
+
+        <button
+          type="button"
+          onClick={() => scrollToSection('sec-pilotos')}
+          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#1C1917] hover:bg-[#292524] border border-[#0284C7]/60 text-xs font-bold text-[#FAFAF9] transition whitespace-nowrap"
+        >
+          <span className="px-1.5 py-0.5 rounded bg-[#0284C7] text-[#FAFAF9] font-mono text-[10px] font-black leading-none">
+            02
+          </span>
+          <span>Pilotos</span>
+        </button>
+
+        <ChevronRight className="w-3.5 h-3.5 text-[#78716C] shrink-0" aria-hidden="true" />
+
+        <button
+          type="button"
+          onClick={() => scrollToSection('sec-voltas')}
+          className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#1C1917] hover:bg-[#292524] border border-[#44403C] hover:border-[#F97316] text-xs font-bold text-[#FAFAF9] transition whitespace-nowrap"
+        >
+          <span className="px-1.5 py-0.5 rounded bg-[#44403C] text-[#FAFAF9] font-mono text-[10px] font-black leading-none">
+            03
+          </span>
+          <span>Volta a Volta</span>
+        </button>
+      </nav>
+
+      {/* =====================================================================
+          SESSÃO 01 — PANORAMA GLOBAL (Etapa, Motor, Equipe & Pontuação)
+         ===================================================================== */}
+      <section
+        id="sec-global"
+        data-testid="dashboard-section-global"
+        aria-labelledby="sec-global-title"
+        className="rounded-2xl bg-[#1C1917]/40 border border-[#292524] border-l-4 border-l-[#EA580C] p-3.5 sm:p-4 space-y-3 scroll-mt-24"
+      >
+        <div className="flex items-center gap-2.5">
+          <span className="px-2 py-0.5 rounded-md bg-[#EA580C] text-[#FAFAF9] font-mono text-xs font-black tracking-tight shrink-0">
+            01
+          </span>
+          <Gauge className="w-4 h-4 text-[#F97316] shrink-0" aria-hidden="true" />
+          <h2
+            id="sec-global-title"
+            className="text-xs sm:text-sm font-black uppercase tracking-wider text-[#FAFAF9] whitespace-nowrap"
+          >
+            Panorama Global
+          </h2>
+          <div
+            className="h-px flex-1 bg-gradient-to-r from-[#EA580C]/50 via-[#44403C]/60 to-transparent"
+            aria-hidden="true"
+          />
+          <span className="text-[11px] font-mono text-[#A8A29E] hidden sm:inline whitespace-nowrap">
+            Etapa &amp; Equipe
+          </span>
         </div>
 
-        <div className="flex items-center gap-3 flex-wrap">
-          {/* Seletor das 6 Equipes */}
-          <div className="flex items-center gap-2 bg-slate-900/90 px-3 py-1.5 rounded-lg border border-slate-700">
-            <Users className="w-3.5 h-3.5 text-sky-400" />
-            <label htmlFor="team-selector" className="text-xs font-semibold text-slate-300">
-              Inspecionar Equipe:
+        {/* Faixa Enxuta de Controle do Motor / Modo da Prova (zero texto redundante) */}
+        <div className="bg-[#1C1917] border border-[#44403C] rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <span className="text-sm font-extrabold text-[#FAFAF9]">{selectedTeam.name}</span>
+          <span className="text-xs text-[#78716C]">•</span>
+          <span className="text-xs font-semibold text-[#A8A29E]">{race?.circuit}</span>
+          {race?.status === 'in_progress' && (
+            <span className="px-2 py-0.5 rounded bg-[#EA580C]/15 border border-[#EA580C]/50 text-[#FAFAF9] font-mono text-[11px] font-bold">
+              V{race.currentLap}/{race.totalLaps} • Faltam {lapsRemainingInRace}v
+            </span>
+          )}
+        </div>
+
+        {/* Controles do Motor Determinístico (Ao Vivo) ou Estado Preventivo Somente Leitura */}
+        {race?.status === 'in_progress' ? (
+          <div className="flex items-center gap-2 flex-wrap">
+            <span
+              data-testid="simulation-status-pill"
+              className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-bold border ${
+                state.isSimulationPaused
+                  ? 'bg-[#EAB308]/15 text-[#EAB308] border-[#EAB308]/50'
+                  : 'bg-[#16A34A]/15 text-[#16A34A] border-[#16A34A]/50'
+              }`}
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  state.isSimulationPaused ? 'bg-[#EAB308]' : 'bg-[#16A34A] animate-pulse'
+                }`}
+                aria-hidden="true"
+              />
+              <span>{state.isSimulationPaused ? 'Pausado' : 'Rodando'}</span>
+            </span>
+
+            <span className="text-[11px] font-semibold text-[#A8A29E] hidden sm:inline">
+              Simulação Prova {race.number} (Volta {race.currentLap}/{race.totalLaps}):
+            </span>
+
+            <button
+              type="button"
+              onClick={() => {
+                store.toggleSimulation();
+                onShowToast(
+                  state.isSimulationPaused ? 'Simulação retomada.' : 'Simulação pausada.'
+                );
+              }}
+              aria-label={
+                state.isSimulationPaused
+                  ? 'Retomar simulação (Atalho: Espaço)'
+                  : 'Pausar simulação (Atalho: Espaço)'
+              }
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#292524] hover:border-[#F97316] text-[#FAFAF9] border border-[#44403C] text-xs font-semibold transition"
+            >
+              {state.isSimulationPaused ? (
+                <Play className="w-3.5 h-3.5 text-[#16A34A]" aria-hidden="true" />
+              ) : (
+                <Pause className="w-3.5 h-3.5 text-[#EAB308]" aria-hidden="true" />
+              )}
+              <span>{state.isSimulationPaused ? 'Retomar' : 'Pausar'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleAdvanceLap}
+              disabled={race.currentLap >= race.totalLaps}
+              aria-label="Avançar uma Volta na simulação"
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#0284C7] hover:bg-[#0284C7]/90 disabled:bg-[#292524] disabled:text-[#78716C] text-[#FAFAF9] text-xs font-bold transition"
+            >
+              <FastForward className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>+1v</span>
+            </button>
+
+            {store.canUndo() && (
+              <button
+                type="button"
+                onClick={handleUndo}
+                aria-label="Desfazer última ação estratégica"
+                className="flex items-center gap-1 px-2 py-1 rounded-md bg-[#292524] hover:border-[#F97316] text-[#FAFAF9] border border-[#0284C7] text-xs font-semibold transition"
+              >
+                <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        ) : race?.status === 'completed' ? (
+          <div
+            data-testid="readonly-race-banner"
+            className="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#292524] border border-[#16A34A]/50 text-xs"
+          >
+            <span className="w-2 h-2 rounded-full bg-[#16A34A]" aria-hidden="true" />
+            <span className="font-bold text-[#FAFAF9]">Prova {race.number}</span>
+            <span className="text-[#A8A29E]">• Modo Análise Histórica</span>
+          </div>
+        ) : race?.status === 'scheduled' ? (
+          <div
+            data-testid="scheduled-race-banner"
+            className="flex items-center gap-2.5 px-2.5 py-1 rounded-lg bg-[#292524] border border-[#EAB308]/50 text-xs"
+          >
+            <span className="font-bold text-[#EAB308]">Agendada</span>
+            <button
+              type="button"
+              onClick={() => {
+                store.selectRace(4);
+                onShowToast('Retornado para a Prova 4 (Ao Vivo).');
+              }}
+              className="px-2.5 py-0.5 rounded bg-[#EA580C] hover:bg-[#F97316] text-[#FAFAF9] text-xs font-bold transition"
+            >
+              Voltar à Prova 4
+            </button>
+          </div>
+        ) : null}
+      </div>
+
+      {/* 3 Cards Compactos de Resumo (números em foco + Regra sob demanda) */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        {/* Card 1: Seletor de Equipe */}
+        <div className="bg-[#1C1917] border border-[#44403C] rounded-xl px-4 py-3 flex flex-col justify-between gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <label
+              htmlFor="team-selector"
+              className="text-[11px] text-[#A8A29E] uppercase font-bold flex items-center gap-1.5"
+            >
+              <Users className="w-3.5 h-3.5 text-[#F97316]" aria-hidden="true" />
+              <span>Equipe ({selectedTeamIndex + 1}/{state.teams.length})</span>
             </label>
+            <span className="text-xs font-bold text-[#F97316]">
+              {selectedTeamStanding?.position ?? 1}º Geral
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span
+              className="w-3 h-3 rounded-full shrink-0"
+              style={{ backgroundColor: selectedTeam.color }}
+              aria-hidden="true"
+            />
             <select
               id="team-selector"
               aria-label="Selecionar Equipe no Painel Estratégico"
@@ -124,9 +350,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ store, onShowToast
                 const newTeamId = e.target.value;
                 store.selectTeam(newTeamId);
                 const t = state.teams.find((tm) => tm.id === newTeamId);
-                onShowToast(`Equipe ${t?.name ?? newTeamId} selecionada no painel estratégico.`);
+                onShowToast(`Equipe ${t?.name ?? newTeamId} selecionada.`);
               }}
-              className="bg-slate-800 text-slate-100 text-xs font-bold px-2 py-1 rounded border border-slate-600 focus:outline-none focus:ring-1 focus:ring-sky-400"
+              className="w-full bg-[#292524] text-[#FAFAF9] text-sm font-extrabold px-2.5 py-1 rounded-lg border border-[#F97316]/70 hover:border-[#F97316] cursor-pointer transition"
             >
               {state.teams.map((team) => (
                 <option key={team.id} value={team.id}>
@@ -135,174 +361,316 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ store, onShowToast
               ))}
             </select>
           </div>
+        </div>
 
-          {/* Controles de Simulação Ao Vivo na Prova 4 */}
-          {race?.status === 'in_progress' && (
-            <div className="flex items-center gap-2 bg-slate-900/80 p-2 rounded-lg border border-amber-500/40 flex-wrap">
-              <span className="text-xs font-semibold text-amber-300 flex items-center gap-1.5">
-                <span
-                  className={`w-2 h-2 rounded-full bg-amber-400 ${
-                    state.isSimulationPaused ? '' : 'animate-ping'
-                  }`}
-                />
-                Simulação Prova {race.number} (Volta {race.currentLap}/{race.totalLaps}):
-              </span>
-              <button
-                onClick={() => {
-                  store.toggleSimulation();
-                  onShowToast(
-                    state.isSimulationPaused ? 'Simulação retomada.' : 'Simulação pausada.'
-                  );
-                }}
-                aria-label={
-                  state.isSimulationPaused
-                    ? 'Retomar simulação (Atalho: Espaço)'
-                    : 'Pausar simulação (Atalho: Espaço)'
-                }
-                className="flex items-center gap-1.5 px-3 py-1 rounded bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold transition"
-              >
-                {state.isSimulationPaused ? (
-                  <Play className="w-3.5 h-3.5" />
-                ) : (
-                  <Pause className="w-3.5 h-3.5" />
-                )}
-                <span>{state.isSimulationPaused ? 'Retomar (Espaço)' : 'Pausar (Espaço)'}</span>
-              </button>
+        {/* Card 2: Pontos Acumulados */}
+        <div className="bg-[#1C1917] border border-[#44403C] rounded-xl px-4 py-3 flex flex-col justify-between gap-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] text-[#A8A29E] uppercase font-bold">Pontos Gerais</span>
+            <span
+              data-testid="team-standing-gap-badge"
+              className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${
+                (selectedTeamStanding?.position ?? 1) === 1
+                  ? 'bg-[#16A34A]/15 text-[#16A34A] border-[#16A34A]/50'
+                  : 'bg-[#292524] text-[#F97316] border-[#44403C]'
+              }`}
+            >
+              {(selectedTeamStanding?.position ?? 1) === 1
+                ? '1º • Líder'
+                : `Gap p/ Líder: -${selectedTeamStanding?.gapToLeader ?? 0} pts`}
+            </span>
+          </div>
 
-              <button
-                onClick={handleAdvanceLap}
-                disabled={race.currentLap >= race.totalLaps}
-                aria-label="Avançar uma Volta na simulação"
-                className="flex items-center gap-1.5 px-3 py-1 rounded bg-sky-600 hover:bg-sky-500 disabled:bg-slate-800 disabled:text-slate-500 text-white text-xs font-bold transition"
-              >
-                <FastForward className="w-3.5 h-3.5" />
-                <span>Avançar Volta (+1v)</span>
-              </button>
+          <div className="text-2xl font-black font-mono tabular-nums text-[#FAFAF9]">
+            {selectedTeamStanding?.totalPoints ?? 0} pts
+          </div>
 
-              {store.canUndo() && (
-                <button
-                  onClick={handleUndo}
-                  aria-label="Desfazer última ação estratégica"
-                  className="flex items-center gap-1 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/40 text-xs font-semibold transition"
-                >
-                  <Undo2 className="w-3.5 h-3.5" />
-                  <span>Desfazer</span>
-                </button>
+          <div className="text-[11px] text-[#A8A29E] truncate">
+            {driverA.name}: {driverAStanding?.totalPoints ?? 0} pts + {driverB.name}:{' '}
+            {driverBStanding?.totalPoints ?? 0} pts
+          </div>
+        </div>
+
+        {/* Card 3: Projeção da Prova + Botão Sob Demanda "Regra" */}
+        <div className="bg-[#1C1917] border border-[#44403C] rounded-xl px-4 py-3 flex flex-col justify-between gap-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] text-[#A8A29E] uppercase font-bold">
+              Projeção P{raceNumber}
+            </span>
+            <button
+              type="button"
+              data-testid="toggle-scoring-rule-btn"
+              onClick={() => setShowScoringRule((prev) => !prev)}
+              aria-expanded={showScoringRule}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#292524] hover:border-[#F97316] text-[#A8A29E] hover:text-[#FAFAF9] border border-[#44403C] text-[10px] font-semibold transition"
+            >
+              <span>Regra</span>
+              {showScoringRule ? (
+                <ChevronUp className="w-3 h-3" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="w-3 h-3" aria-hidden="true" />
               )}
+            </button>
+          </div>
+
+          <div className="flex items-baseline gap-2 flex-wrap">
+            <span className="text-2xl font-black font-mono tabular-nums text-[#0284C7]">
+              +{projectedTeamPoints} pts
+            </span>
+            <span className="text-xs font-semibold text-[#FAFAF9] font-mono tabular-nums">
+              → {(selectedTeamStanding?.totalPoints ?? 0) + projectedTeamPoints} pts
+            </span>
+          </div>
+
+          <div className="text-[11px] text-[#A8A29E] truncate">
+            {driverA.name}: P{resultA?.position ?? '—'} ({projectedPointsA} pts) • {driverB.name}: P
+            {resultB?.position ?? '—'} ({projectedPointsB} pts)
+          </div>
+
+          {/* Progressive Disclosure: Régua de pontuação só aparece ao clicar em "Regra" */}
+          {showScoringRule && (
+            <div
+              data-testid="scoring-rule-ruler"
+              className="flex items-center gap-1 flex-wrap pt-1.5 border-t border-[#292524] mt-1"
+              aria-label="Régua de pontuação oficial por colocação"
+            >
+              {scoringRules.map((rule) => {
+                const active = isRuleHighlighted(rule);
+                return (
+                  <span
+                    key={rule.pos}
+                    data-testid={`rule-chip-${rule.pos}`}
+                    data-active={active ? 'true' : 'false'}
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold border ${
+                      active
+                        ? 'bg-[#EA580C] text-[#FAFAF9] border-[#F97316]'
+                        : 'bg-[#292524] text-[#78716C] border-[#44403C]'
+                    }`}
+                  >
+                    {rule.label}
+                  </span>
+                );
+              })}
             </div>
           )}
         </div>
       </div>
+      </section>
 
-      {/* Cartão de Pontuação da Equipe */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-slate-800/60 border border-slate-700/80 rounded-xl p-4 shadow-sm">
-          <span className="text-xs text-slate-400 uppercase font-semibold">Equipe Selecionada</span>
-          <div className="text-xl font-black text-slate-100 mt-1 flex items-center gap-2">
-            <span
-              className="w-3 h-3 rounded-full inline-block"
-              style={{ backgroundColor: selectedTeam.color }}
-            />
-            <span>{selectedTeam.name}</span>
-          </div>
-          <div className="text-xs text-slate-400 mt-1">
-            Técnico/Chefe: {selectedTeam.teamPrincipal}
-          </div>
+      {/* =====================================================================
+          SESSÃO 02 — PILOTOS DA EQUIPE (Telemetria Lado a Lado + Bateria)
+         ===================================================================== */}
+      <section
+        id="sec-pilotos"
+        data-testid="dashboard-section-drivers"
+        aria-labelledby="sec-pilotos-title"
+        className="rounded-2xl bg-[#1C1917]/40 border border-[#292524] border-l-4 border-l-[#0284C7] p-3.5 sm:p-4 space-y-3 scroll-mt-24"
+      >
+        <div className="flex items-center gap-2.5">
+          <span className="px-2 py-0.5 rounded-md bg-[#0284C7] text-[#FAFAF9] font-mono text-xs font-black tracking-tight shrink-0">
+            02
+          </span>
+          <Users className="w-4 h-4 text-[#0284C7] shrink-0" aria-hidden="true" />
+          <h2
+            id="sec-pilotos-title"
+            className="text-xs sm:text-sm font-black uppercase tracking-wider text-[#FAFAF9] whitespace-nowrap"
+          >
+            Pilotos da Equipe
+          </h2>
+          <div
+            className="h-px flex-1 bg-gradient-to-r from-[#0284C7]/50 via-[#44403C]/60 to-transparent"
+            aria-hidden="true"
+          />
+          <span className="text-[11px] font-mono text-[#A8A29E] hidden sm:inline whitespace-nowrap">
+            #{driverA.number} {driverA.name.split(' ')[0]} × #{driverB.number} {driverB.name.split(' ')[0]}
+          </span>
         </div>
 
-        <div className="bg-slate-800/60 border border-slate-700/80 rounded-xl p-4 shadow-sm">
-          <span className="text-xs text-slate-400 uppercase font-semibold">
-            Pontos Acumulados na Classificação Geral
-          </span>
-          <div className="text-2xl font-black text-amber-400 mt-1">
-            {selectedTeamStanding?.totalPoints ?? 0} pts
-          </div>
-          <div className="text-xs text-slate-300 mt-1 font-medium">
-            {driverA.name}: {driverAStanding?.totalPoints ?? 0} pts + {driverB.name}:{' '}
-            {driverBStanding?.totalPoints ?? 0} pts
-          </div>
-          <div className="text-[11px] text-slate-400 mt-0.5">
-            Posição Geral: {selectedTeamStanding?.position ?? 1}º lugar (soma exata da dupla)
-          </div>
-        </div>
+        {/* Comparativo Lado a Lado dos Dois Pilotos da Equipe */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <DriverTelemetryCard
+            driver={driverA}
+            result={resultA}
+            teammateResult={resultB}
+            race={race}
+            isPrimaryDriver
+            isFastestOfDuo={isDriverAFastestOfDuo}
+            onStrategyChange={handleStrategyChange}
+            onPitStop={handlePitStop}
+          />
 
-        <div className="bg-slate-800/60 border border-slate-700/80 rounded-xl p-4 shadow-sm">
-          <span className="text-xs text-slate-400 uppercase font-semibold">
-            Pontos Projetados Nesta Prova (Regra 10-6-3-2-1-0)
-          </span>
-          <div className="text-2xl font-black text-sky-400 mt-1">
-            +{projectedTeamPoints} pts{' '}
-            <span className="text-xs font-normal text-slate-400">
-              (Total Projetado: {(selectedTeamStanding?.totalPoints ?? 0) + projectedTeamPoints} pts)
+          <DriverTelemetryCard
+            driver={driverB}
+            result={resultB}
+            teammateResult={resultA}
+            race={race}
+            isPrimaryDriver={false}
+            isFastestOfDuo={isDriverBFastestOfDuo}
+            onStrategyChange={handleStrategyChange}
+            onPitStop={handlePitStop}
+          />
+        </div>
+      </section>
+
+      {/* =====================================================================
+          SESSÃO 03 — VOLTA A VOLTA (Tabela Comparativa Histórica)
+         ===================================================================== */}
+      <section
+        id="sec-voltas"
+        data-testid="dashboard-section-laps"
+        aria-labelledby="sec-voltas-title"
+        className="rounded-2xl bg-[#1C1917]/40 border border-[#292524] border-l-4 border-l-[#78716C] p-3.5 sm:p-4 space-y-3 scroll-mt-24"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 flex-wrap flex-1 min-w-0">
+            <span className="px-2 py-0.5 rounded-md bg-[#44403C] text-[#FAFAF9] font-mono text-xs font-black tracking-tight shrink-0">
+              03
             </span>
-          </div>
-          <div className="text-xs text-slate-300 mt-1 font-medium">
-            {driverA.name}: P{resultA?.position ?? '—'} ({projectedPointsA} pts) • {driverB.name}: P
-            {resultB?.position ?? '—'} ({projectedPointsB} pts)
-          </div>
-          <div className="text-[11px] text-slate-400 mt-0.5">
-            Regulamento Oficial: 1º=10, 2º=6, 3º=3, 4º=2, 5º=1, 6º-12º=0
-          </div>
-        </div>
-      </div>
-
-      {/* Comparativo Lado a Lado dos Dois Pilotos da Equipe */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <DriverTelemetryCard
-          driver={driverA}
-          result={resultA}
-          teammateResult={resultB}
-          race={race}
-          badgeBgColor="bg-red-600"
-          isFastestOfDuo={isDriverAFastestOfDuo}
-          onStrategyChange={handleStrategyChange}
-        />
-
-        <DriverTelemetryCard
-          driver={driverB}
-          result={resultB}
-          teammateResult={resultA}
-          race={race}
-          badgeBgColor="bg-red-800"
-          isFastestOfDuo={isDriverBFastestOfDuo}
-          onStrategyChange={handleStrategyChange}
-        />
-      </div>
-
-      {/* Histórico Comparativo de Voltas Pareado */}
-      <section className="bg-slate-800/80 border border-slate-700 rounded-xl p-5 shadow-md space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700 pb-3">
-          <div>
-            <h3 className="text-sm font-bold text-slate-100 flex items-center gap-2">
-              <Timer className="w-4 h-4 text-sky-400" />
-              <span>
-                Histórico Comparativo Volta a Volta — {driverA.name} vs {driverB.name} ({race?.name})
-              </span>
-            </h3>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Comparação pareada de todas as voltas realizadas, destacando melhor volta, queda de ritmo e troca de bateria.
-            </p>
+            <Timer className="w-4 h-4 text-[#F97316] shrink-0" aria-hidden="true" />
+            <h2
+              id="sec-voltas-title"
+              className="text-xs sm:text-sm font-black uppercase tracking-wider text-[#FAFAF9] whitespace-nowrap"
+            >
+              Volta a Volta ({race?.name.split('—')[0]?.trim() || `Prova ${raceNumber}`})
+            </h2>
+            <button
+              type="button"
+              data-testid="toggle-table-legend-btn"
+              onClick={() => setShowTableLegend((prev) => !prev)}
+              aria-expanded={showTableLegend}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#292524] hover:border-[#F97316] text-[#A8A29E] hover:text-[#FAFAF9] border border-[#44403C] text-[10px] font-semibold transition"
+            >
+              <Info className="w-3 h-3 text-[#F97316]" aria-hidden="true" />
+              <span>Legenda</span>
+              {showTableLegend ? (
+                <ChevronUp className="w-3 h-3" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="w-3 h-3" aria-hidden="true" />
+              )}
+            </button>
+            <div
+              className="h-px flex-1 bg-gradient-to-r from-[#78716C]/50 via-[#44403C]/60 to-transparent hidden md:block"
+              aria-hidden="true"
+            />
           </div>
 
           {fastestDriverOfDuo && fastestResultOfDuo && (
             <div
               data-testid="duo-fastest-lap-summary"
-              className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-950/70 border border-emerald-700/80 text-xs text-emerald-300"
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1C1917] border border-[#44403C] text-xs text-[#FAFAF9] shrink-0"
             >
-              <Trophy className="w-4 h-4 text-emerald-400 shrink-0" />
+              <Trophy className="w-3.5 h-3.5 text-[#F97316] shrink-0" aria-hidden="true" />
               <span>
-                Melhor volta da dupla nesta prova:{' '}
-                <strong>
-                  {fastestDriverOfDuo.name} (#{fastestDriverOfDuo.number})
-                </strong>{' '}
-                com <strong className="font-mono">{fastestResultOfDuo.bestLapFormatted}</strong>
+                <strong className="text-[#F97316]">{fastestDriverOfDuo.name}</strong>{' '}
+                <strong className="font-mono tabular-nums text-[#16A34A]">{fastestResultOfDuo.bestLapFormatted}</strong>
               </span>
             </div>
           )}
         </div>
 
+        <div className="bg-[#1C1917] border border-[#44403C] rounded-xl p-3.5 shadow-md space-y-3">
+
+        {/* Progressive Disclosure: Legenda da Tabela só abre quando o operador clicar */}
+        {showTableLegend && (
+          <div
+            data-testid="delta-header-legend"
+            className="px-3 py-2 rounded-lg bg-[#292524] border border-[#44403C] text-[11px] text-[#A8A29E] flex flex-wrap items-center gap-x-4 gap-y-1"
+          >
+            <span>
+              <strong className="text-[#FAFAF9]">Delta:</strong> (−) {driverA.name.split(' ')[0]} +rápido • (+) {driverB.name.split(' ')[0]} +rápido
+            </span>
+            <span>
+              <strong className="text-[#EAB308]">Queda de Ritmo:</strong> piora ≥ +0.35s vs volta anterior
+            </span>
+            <span>
+              <strong className="text-[#0284C7]">PIT:</strong> troca para BAT-02
+            </span>
+          </div>
+        )}
+
+        {/* M08 (Filtros + Ordem Decrescente) + M10 (Densidade Adaptável) */}
+        {maxLapCount > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div
+              data-testid="lap-filter-bar"
+              role="group"
+              aria-label="Filtros rápidos da tabela de voltas"
+              className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#292524] border border-[#44403C]"
+            >
+              {(
+                [
+                  { id: 'last5', label: 'Últimas 5v' },
+                  { id: 'all', label: `Todas (${maxLapCount}v)` },
+                  { id: 'alerts', label: 'Só Alertas' },
+                ] as const
+              ).map((f) => (
+                <button
+                  type="button"
+                  key={f.id}
+                  onClick={() => setLapFilter(f.id)}
+                  aria-pressed={lapFilter === f.id}
+                  className={`px-2.5 py-1 rounded-md text-xs font-semibold transition ${
+                    lapFilter === f.id
+                      ? 'bg-[#EA580C] text-[#FAFAF9]'
+                      : 'text-[#A8A29E] hover:text-[#FAFAF9] hover:bg-[#1C1917]'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              {/* Toggle Ordem Decrescente / Crescente */}
+              <button
+                type="button"
+                data-testid="lap-sort-toggle"
+                onClick={() => setLapSortOrder((prev) => (prev === 'desc' ? 'asc' : 'desc'))}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#292524] hover:border-[#F97316] text-[#FAFAF9] border border-[#44403C] text-xs font-semibold transition"
+                title="Alternar ordem das voltas na tabela"
+              >
+                <ArrowUpDown className="w-3.5 h-3.5 text-[#F97316]" aria-hidden="true" />
+                <span>{lapSortOrder === 'desc' ? '↓ Recentes primeiro' : '↑ V1 → V20'}</span>
+              </button>
+
+              {/* M10: Alternador de Densidade Compacto | Detalhado */}
+              <div
+                data-testid="lap-density-toggle"
+                role="group"
+                aria-label="Modo de densidade da tabela"
+                className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#292524] border border-[#44403C]"
+              >
+                <button
+                  type="button"
+                  onClick={() => setLapDensity('compact')}
+                  aria-pressed={lapDensity === 'compact'}
+                  className={`px-2.5 py-0.5 rounded text-xs font-semibold transition ${
+                    lapDensity === 'compact'
+                      ? 'bg-[#1C1917] text-[#FAFAF9] border border-[#F97316]'
+                      : 'text-[#A8A29E] hover:text-[#FAFAF9]'
+                  }`}
+                >
+                  Compacto
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLapDensity('detailed')}
+                  aria-pressed={lapDensity === 'detailed'}
+                  className={`px-2.5 py-0.5 rounded text-xs font-semibold transition ${
+                    lapDensity === 'detailed'
+                      ? 'bg-[#1C1917] text-[#FAFAF9] border border-[#F97316]'
+                      : 'text-[#A8A29E] hover:text-[#FAFAF9]'
+                  }`}
+                >
+                  Detalhado
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {maxLapCount === 0 ? (
-          <div className="p-6 text-center text-xs text-slate-400 bg-slate-900/50 rounded-lg border border-slate-800">
+          <div className="p-6 text-center text-xs text-[#A8A29E] bg-[#0C0A09]/60 rounded-lg border border-[#44403C]">
             Nenhuma volta registrada para esta prova ({race?.status === 'scheduled' ? 'Prova Agendada' : 'Sem dados'}).
           </div>
         ) : (
@@ -311,141 +679,269 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ store, onShowToast
               aria-label="Tabela Comparativa de Voltas da Dupla"
               className="w-full text-left text-xs"
             >
-              <thead className="bg-slate-900/90 text-slate-300 uppercase tracking-wider text-[11px] border-b border-slate-700">
+              <thead className="bg-[#292524] text-[#A8A29E] uppercase tracking-wider text-[11px] border-b border-[#44403C]">
                 <tr>
-                  <th className="py-2.5 px-3">Volta</th>
-                  <th className="py-2.5 px-3">
-                    #{driverA.number} {driverA.name}
+                  <th className="py-2 px-3">Volta</th>
+                  <th className="py-2 px-3 text-[#FAFAF9]">
+                    #{driverA.number} {driverA.name.split(' ')[0]}
                   </th>
-                  <th className="py-2.5 px-3">Destaques {driverA.name.split(' ')[0]}</th>
-                  <th className="py-2.5 px-3">
-                    #{driverB.number} {driverB.name}
+                  <th className="py-2 px-3">Status</th>
+                  <th className="py-2 px-3 text-[#FAFAF9]">
+                    #{driverB.number} {driverB.name.split(' ')[0]}
                   </th>
-                  <th className="py-2.5 px-3">Destaques {driverB.name.split(' ')[0]}</th>
-                  <th className="py-2.5 px-3 text-right">
-                    Delta ({driverA.name.split(' ')[0]} vs {driverB.name.split(' ')[0]})
+                  <th className="py-2 px-3">Status</th>
+                  <th className="py-2 px-3 text-right text-[#F97316] font-extrabold">
+                    Δ ({driverA.name.split(' ')[0]} − {driverB.name.split(' ')[0]})
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-700/60 font-medium">
-                {Array.from({ length: maxLapCount }, (_, idx) => {
-                  const lapA = lapsA[idx];
-                  const lapB = lapsB[idx];
-                  const prevLapA = idx > 0 ? lapsA[idx - 1] : undefined;
-                  const prevLapB = idx > 0 ? lapsB[idx - 1] : undefined;
-                  const lapNum = lapA?.lapNumber ?? lapB?.lapNumber ?? idx + 1;
+              <tbody className="divide-y divide-[#292524] font-medium">
+                {(() => {
+                  const allRows = Array.from({ length: maxLapCount }, (_, idx) => {
+                    const lapA = lapsA[idx];
+                    const lapB = lapsB[idx];
+                    const prevLapA = idx > 0 ? lapsA[idx - 1] : undefined;
+                    const prevLapB = idx > 0 ? lapsB[idx - 1] : undefined;
+                    const lapNum = lapA?.lapNumber ?? lapB?.lapNumber ?? idx + 1;
 
-                  const isBestA =
-                    lapA !== undefined &&
-                    resultA !== undefined &&
-                    Math.abs(lapA.lapTimeSeconds - resultA.bestLapTimeSeconds) < 0.0005;
-                  const isBestB =
-                    lapB !== undefined &&
-                    resultB !== undefined &&
-                    Math.abs(lapB.lapTimeSeconds - resultB.bestLapTimeSeconds) < 0.0005;
+                    const isBestA =
+                      lapA !== undefined &&
+                      resultA !== undefined &&
+                      Math.abs(lapA.lapTimeSeconds - resultA.bestLapTimeSeconds) < 0.0005;
+                    const isBestB =
+                      lapB !== undefined &&
+                      resultB !== undefined &&
+                      Math.abs(lapB.lapTimeSeconds - resultB.bestLapTimeSeconds) < 0.0005;
 
-                  const isDropA =
-                    lapA !== undefined &&
-                    prevLapA !== undefined &&
-                    lapA.lapTimeSeconds - prevLapA.lapTimeSeconds >= 0.35;
-                  const isDropB =
-                    lapB !== undefined &&
-                    prevLapB !== undefined &&
-                    lapB.lapTimeSeconds - prevLapB.lapTimeSeconds >= 0.35;
+                    const diffPrevA =
+                      lapA && prevLapA ? lapA.lapTimeSeconds - prevLapA.lapTimeSeconds : null;
+                    const diffPrevB =
+                      lapB && prevLapB ? lapB.lapTimeSeconds - prevLapB.lapTimeSeconds : null;
 
-                  const isPitA =
-                    lapA?.isPitStop ||
-                    (prevLapA !== undefined && lapA !== undefined && lapA.batteryId !== prevLapA.batteryId);
-                  const isPitB =
-                    lapB?.isPitStop ||
-                    (prevLapB !== undefined && lapB !== undefined && lapB.batteryId !== prevLapB.batteryId);
+                    const isDropA = diffPrevA !== null && diffPrevA >= 0.35;
+                    const isDropB = diffPrevB !== null && diffPrevB >= 0.35;
 
-                  const deltaVal =
-                    lapA && lapB ? lapA.lapTimeSeconds - lapB.lapTimeSeconds : null;
-                  const deltaFormatted = formatDeltaSeconds(
-                    lapA?.lapTimeSeconds,
-                    lapB?.lapTimeSeconds
-                  );
+                    const isPitA = Boolean(
+                      lapA?.isPitStop ||
+                        (prevLapA !== undefined && lapA !== undefined && lapA.batteryId !== prevLapA.batteryId)
+                    );
+                    const isPitB = Boolean(
+                      lapB?.isPitStop ||
+                        (prevLapB !== undefined && lapB !== undefined && lapB.batteryId !== prevLapB.batteryId)
+                    );
 
-                  return (
-                    <tr key={lapNum} className="hover:bg-slate-700/30 transition">
-                      <td className="py-2 px-3 font-mono font-bold text-slate-300">V{lapNum}</td>
-                      <td className="py-2 px-3 font-mono text-slate-100">
-                        {lapA ? (
-                          <span>
-                            {lapA.formattedTime}{' '}
-                            <span className="text-[10px] text-slate-400">(P{lapA.position})</span>
-                          </span>
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                      <td className="py-2 px-3">
-                        <div className="flex flex-wrap gap-1">
-                          {isBestA && (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700 text-[10px] font-bold">
-                              <Trophy className="w-3 h-3 text-emerald-400" /> Melhor Volta
-                            </span>
-                          )}
-                          {isDropA && (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-700 text-[10px] font-bold">
-                              <TrendingDown className="w-3 h-3 text-amber-400" /> Queda de Ritmo
-                            </span>
-                          )}
-                          {isPitA && (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-700 text-[10px] font-bold">
-                              <RefreshCw className="w-3 h-3 text-sky-400" /> Troca de Bateria
+                    const deltaVal =
+                      lapA && lapB ? lapA.lapTimeSeconds - lapB.lapTimeSeconds : null;
+                    const deltaFormatted = formatDeltaSeconds(
+                      lapA?.lapTimeSeconds,
+                      lapB?.lapTimeSeconds
+                    );
+
+                    const hasAnyEvent = isBestA || isBestB || isDropA || isDropB || isPitA || isPitB;
+                    const isLiveLap = race?.status === 'in_progress' && lapNum === race.currentLap;
+
+                    return {
+                      lapNum,
+                      lapA,
+                      lapB,
+                      prevLapA,
+                      prevLapB,
+                      isBestA,
+                      isBestB,
+                      isDropA,
+                      isDropB,
+                      isPitA,
+                      isPitB,
+                      diffPrevA,
+                      diffPrevB,
+                      deltaVal,
+                      deltaFormatted,
+                      hasAnyEvent,
+                      isLiveLap,
+                    };
+                  });
+
+                  const filteredRows =
+                    lapFilter === 'last5'
+                      ? allRows.slice(-5)
+                      : lapFilter === 'alerts'
+                      ? allRows.filter((r) => r.hasAnyEvent || r.isLiveLap)
+                      : allRows;
+
+                  const orderedRows =
+                    lapSortOrder === 'desc' ? [...filteredRows].reverse() : filteredRows;
+
+                  const cellPy = lapDensity === 'detailed' ? 'py-3' : 'py-2';
+
+                  return orderedRows.map((row) => (
+                    <tr
+                      key={row.lapNum}
+                      className={`transition ${
+                        row.isLiveLap
+                          ? 'bg-[#DC2626]/12 border-l-2 border-l-[#DC2626]'
+                          : 'hover:bg-[#292524]/60'
+                      }`}
+                    >
+                      <td className={`${cellPy} px-3 font-mono tabular-nums font-bold text-[#FAFAF9]`}>
+                        <div className="flex items-center gap-1.5">
+                          <span>V{row.lapNum}</span>
+                          {row.isLiveLap && (
+                            <span className="px-1.5 py-0.5 rounded bg-[#DC2626] text-[#FAFAF9] text-[9px] font-extrabold uppercase">
+                              AO VIVO
                             </span>
                           )}
                         </div>
                       </td>
-                      <td className="py-2 px-3 font-mono text-slate-100">
-                        {lapB ? (
-                          <span>
-                            {lapB.formattedTime}{' '}
-                            <span className="text-[10px] text-slate-400">(P{lapB.position})</span>
-                          </span>
+
+                      {/* Piloto A + Tag Bateria (M16) */}
+                      <td className={`${cellPy} px-3 font-mono tabular-nums text-[#FAFAF9]`}>
+                        {row.lapA ? (
+                          <div>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className={row.isLiveLap && row.isDropA ? 'text-[#DC2626] font-extrabold' : ''}>
+                                {row.lapA.formattedTime}
+                              </span>
+                              <span className="text-[10px] text-[#F97316] font-semibold">
+                                (P{row.lapA.position})
+                              </span>
+                              <span
+                                className={`px-1.5 py-0.2 rounded text-[9px] font-bold border ${
+                                  row.isPitA
+                                    ? 'bg-[#0284C7]/20 text-[#0284C7] border-[#0284C7]/50'
+                                    : 'bg-[#292524] text-[#78716C] border-[#44403C]'
+                                }`}
+                              >
+                                {row.isPitA ? `PIT → ${row.lapA.batteryId}` : row.lapA.batteryId}
+                              </span>
+                            </div>
+                            {lapDensity === 'detailed' && row.diffPrevA !== null && row.prevLapA && (
+                              <span
+                                className={`text-[10px] block mt-0.5 ${
+                                  row.diffPrevA >= 0.35
+                                    ? 'text-[#EAB308]'
+                                    : row.diffPrevA < 0
+                                    ? 'text-[#16A34A]'
+                                    : 'text-[#78716C]'
+                                }`}
+                              >
+                                {row.diffPrevA >= 0 ? '+' : ''}
+                                {row.diffPrevA.toFixed(3)}s vs V{row.prevLapA.lapNumber}
+                              </span>
+                            )}
+                          </div>
                         ) : (
-                          '—'
+                          <span className="text-[#78716C]">—</span>
                         )}
                       </td>
-                      <td className="py-2 px-3">
-                        <div className="flex flex-wrap gap-1">
-                          {isBestB && (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-700 text-[10px] font-bold">
-                              <Trophy className="w-3 h-3 text-emerald-400" /> Melhor Volta
+
+                      {/* Destaques Piloto A (M08: sem caixas repetitivas para estável) */}
+                      <td className={`${cellPy} px-3`}>
+                        <div className="flex flex-wrap gap-1 items-center">
+                          {row.isBestA && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#16A34A]/15 text-[#16A34A] border border-[#16A34A]/50 text-[10px] font-bold">
+                              <Trophy className="w-3 h-3 shrink-0" aria-hidden="true" /> Melhor Volta
                             </span>
                           )}
-                          {isDropB && (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-700 text-[10px] font-bold">
-                              <TrendingDown className="w-3 h-3 text-amber-400" /> Queda de Ritmo
+                          {row.isDropA && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#EAB308]/15 text-[#EAB308] border border-[#EAB308]/50 text-[10px] font-bold">
+                              <TrendingDown className="w-3 h-3 shrink-0" aria-hidden="true" /> Queda de Ritmo
                             </span>
                           )}
-                          {isPitB && (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-700 text-[10px] font-bold">
-                              <RefreshCw className="w-3 h-3 text-sky-400" /> Troca de Bateria
+                          {row.isPitA && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#0284C7]/20 text-[#0284C7] border border-[#0284C7]/50 text-[10px] font-bold">
+                              <RefreshCw className="w-3 h-3 shrink-0" aria-hidden="true" /> Troca de Bateria
                             </span>
+                          )}
+                          {!row.isBestA && !row.isDropA && !row.isPitA && (
+                            <span className="text-[11px] text-[#78716C]">—</span>
                           )}
                         </div>
                       </td>
+
+                      {/* Piloto B + Tag Bateria (M16) */}
+                      <td className={`${cellPy} px-3 font-mono tabular-nums text-[#FAFAF9]`}>
+                        {row.lapB ? (
+                          <div>
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span>{row.lapB.formattedTime}</span>
+                              <span className="text-[10px] text-[#A8A29E]">
+                                (P{row.lapB.position})
+                              </span>
+                              <span
+                                className={`px-1.5 py-0.2 rounded text-[9px] font-bold border ${
+                                  row.isPitB
+                                    ? 'bg-[#0284C7]/20 text-[#0284C7] border-[#0284C7]/50'
+                                    : 'bg-[#292524] text-[#78716C] border-[#44403C]'
+                                }`}
+                              >
+                                {row.isPitB ? `PIT → ${row.lapB.batteryId}` : row.lapB.batteryId}
+                              </span>
+                            </div>
+                            {lapDensity === 'detailed' && row.diffPrevB !== null && row.prevLapB && (
+                              <span className="text-[10px] text-[#78716C] block mt-0.5">
+                                {row.diffPrevB >= 0 ? '+' : ''}
+                                {row.diffPrevB.toFixed(3)}s vs V{row.prevLapB.lapNumber}
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-[#78716C]">—</span>
+                        )}
+                      </td>
+
+                      {/* Destaques Piloto B */}
+                      <td className={`${cellPy} px-3`}>
+                        <div className="flex flex-wrap gap-1 items-center">
+                          {row.isBestB && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#16A34A]/15 text-[#16A34A] border border-[#16A34A]/50 text-[10px] font-bold">
+                              <Trophy className="w-3 h-3 shrink-0" aria-hidden="true" /> Melhor Volta
+                            </span>
+                          )}
+                          {row.isDropB && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#EAB308]/15 text-[#EAB308] border border-[#EAB308]/50 text-[10px] font-bold">
+                              <TrendingDown className="w-3 h-3 shrink-0" aria-hidden="true" /> Queda de Ritmo
+                            </span>
+                          )}
+                          {row.isPitB && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#0284C7]/20 text-[#0284C7] border border-[#0284C7]/50 text-[10px] font-bold">
+                              <RefreshCw className="w-3 h-3 shrink-0" aria-hidden="true" /> Troca de Bateria
+                            </span>
+                          )}
+                          {!row.isBestB && !row.isDropB && !row.isPitB && (
+                            <span className="text-[11px] text-[#78716C]">—</span>
+                          )}
+                        </div>
+                      </td>
+
+                      {/* Delta com cor semântica oficial */}
                       <td
-                        className={`py-2 px-3 text-right font-mono font-bold ${
-                          deltaVal !== null && deltaVal < 0
-                            ? 'text-emerald-400'
-                            : deltaVal !== null && deltaVal > 0
-                            ? 'text-amber-300'
-                            : 'text-slate-400'
+                        className={`${cellPy} px-3 text-right font-mono tabular-nums font-bold ${
+                          row.deltaVal !== null && row.deltaVal < 0
+                            ? 'text-[#16A34A]'
+                            : row.deltaVal !== null && row.deltaVal >= 0.8
+                            ? 'text-[#DC2626]'
+                            : row.deltaVal !== null && row.deltaVal > 0
+                            ? 'text-[#EAB308]'
+                            : 'text-[#A8A29E]'
                         }`}
                       >
-                        {deltaFormatted}
+                        <span>{row.deltaFormatted}</span>
+                        {lapDensity === 'detailed' && row.deltaVal !== null && Math.abs(row.deltaVal) >= 0.001 && (
+                          <span className="block text-[9px] font-sans font-semibold opacity-85">
+                            {row.deltaVal < 0
+                              ? `${driverA.name.split(' ')[0]} +rápido`
+                              : `${driverB.name.split(' ')[0]} +rápido`}
+                          </span>
+                        )}
                       </td>
                     </tr>
-                  );
-                })}
+                  ));
+                })()}
               </tbody>
             </table>
           </div>
         )}
+        </div>
       </section>
     </div>
   );

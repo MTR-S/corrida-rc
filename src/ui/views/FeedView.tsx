@@ -91,10 +91,10 @@ export const FeedView: React.FC<FeedViewProps> = ({ store, onShowToast }) => {
       {/* Coluna 1 & 2: Feed da Corrida & Publicador */}
       <div className="lg:col-span-2 space-y-6">
         {/* Publicador com Controle de Cota */}
-        <div className="bg-slate-800/80 border border-slate-700 rounded-xl p-5 shadow-sm space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 pb-3">
-            <h2 className="text-sm font-bold text-slate-100 flex items-center gap-2">
-              <MessageSquare className="w-4 h-4 text-purple-400" />
+        <section className="bg-[#1C1917] border border-[#44403C] border-l-4 border-l-[#EA580C] rounded-xl p-5 shadow-md space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#292524] pb-3">
+            <h2 className="text-sm font-extrabold text-[#FAFAF9] flex items-center gap-2">
+              <MessageSquare className="w-4 h-4 text-[#F97316]" aria-hidden="true" />
               <span>Publicador Oficial de Equipe — Prova {raceNumber}</span>
             </h2>
 
@@ -102,8 +102,8 @@ export const FeedView: React.FC<FeedViewProps> = ({ store, onShowToast }) => {
             <div
               className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${
                 quota.remaining > 0
-                  ? 'bg-purple-950/60 text-purple-300 border-purple-700/60'
-                  : 'bg-rose-950/80 text-rose-300 border-rose-700'
+                  ? 'bg-[#292524] text-[#F97316] border-[#EA580C]/60'
+                  : 'bg-[#DC2626]/20 text-[#DC2626] border-[#DC2626]'
               }`}
             >
               <span>Cota Regulamentar:</span>
@@ -115,8 +115,8 @@ export const FeedView: React.FC<FeedViewProps> = ({ store, onShowToast }) => {
           </div>
 
           {errorMsg && (
-            <div className="p-3 rounded-lg bg-rose-950/60 border border-rose-700 text-rose-300 text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+            <div className="p-3 rounded-lg bg-[#DC2626]/15 border border-[#DC2626] text-[#FAFAF9] text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-[#DC2626]" aria-hidden="true" />
               <span>{errorMsg}</span>
             </div>
           )}
@@ -124,7 +124,7 @@ export const FeedView: React.FC<FeedViewProps> = ({ store, onShowToast }) => {
           <form onSubmit={handlePublish} className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-[#A8A29E] mb-1">
                   Equipe Autora:
                 </label>
                 <select
@@ -133,7 +133,7 @@ export const FeedView: React.FC<FeedViewProps> = ({ store, onShowToast }) => {
                     setNewPostTeamId(e.target.value);
                     setErrorMsg(null);
                   }}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:ring-1 focus:ring-purple-400"
+                  className="w-full bg-[#292524] border border-[#44403C] hover:border-[#F97316] rounded-lg px-3 py-1.5 text-xs text-[#FAFAF9] focus:outline-none transition"
                 >
                   {state.teams.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -144,13 +144,13 @@ export const FeedView: React.FC<FeedViewProps> = ({ store, onShowToast }) => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                <label className="block text-xs font-semibold text-[#A8A29E] mb-1">
                   Categoria:
                 </label>
                 <select
                   value={newPostCategory}
                   onChange={(e) => setNewPostCategory(e.target.value as PostCategory)}
-                  className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:ring-1 focus:ring-purple-400"
+                  className="w-full bg-[#292524] border border-[#44403C] hover:border-[#F97316] rounded-lg px-3 py-1.5 text-xs text-[#FAFAF9] focus:outline-none transition"
                 >
                   <option value="pilotos">Pilotos</option>
                   <option value="acontecimentos">Acontecimentos</option>
@@ -161,7 +161,7 @@ export const FeedView: React.FC<FeedViewProps> = ({ store, onShowToast }) => {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1">
+              <label className="block text-xs font-semibold text-[#A8A29E] mb-1">
                 Conteúdo do Comunicado:
               </label>
               <textarea
@@ -174,31 +174,31 @@ export const FeedView: React.FC<FeedViewProps> = ({ store, onShowToast }) => {
                 }
                 disabled={!quota.canPost}
                 rows={3}
-                className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-purple-400 disabled:opacity-50"
+                className="w-full bg-[#292524] border border-[#44403C] focus:border-[#F97316] rounded-lg p-2.5 text-xs text-[#FAFAF9] placeholder-[#78716C] focus:outline-none disabled:opacity-50"
               />
             </div>
 
-            <div className="flex items-center justify-between pt-1">
-              <span className="text-[11px] text-slate-400">
+            <div className="flex items-center justify-between pt-1 gap-2 flex-wrap">
+              <span className="text-[11px] text-[#A8A29E]">
                 Regulamento: máx. 4 publicações por equipe por prova.
               </span>
               <button
                 type="submit"
                 disabled={!quota.canPost || !newPostContent.trim()}
-                className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-500 disabled:bg-slate-800 disabled:text-slate-600 text-white text-xs font-bold transition shadow"
+                className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#EA580C] hover:bg-[#F97316] disabled:bg-[#292524] disabled:text-[#78716C] text-[#FAFAF9] text-xs font-bold transition shadow"
               >
-                <Send className="w-3.5 h-3.5" />
+                <Send className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Publicar no Feed</span>
               </button>
             </div>
           </form>
-        </div>
+        </section>
 
         {/* Filtros e Lista do Feed */}
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-800/60 p-3 rounded-xl border border-slate-700/80">
-            <div className="flex items-center gap-2 text-xs font-bold text-slate-300">
-              <Filter className="w-3.5 h-3.5 text-purple-400" />
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-[#1C1917] p-3 rounded-xl border border-[#44403C]">
+            <div className="flex items-center gap-2 text-xs font-bold text-[#FAFAF9]">
+              <Filter className="w-3.5 h-3.5 text-[#F97316]" aria-hidden="true" />
               <span>Filtrar Feed da Prova {raceNumber}:</span>
             </div>
 
@@ -206,7 +206,7 @@ export const FeedView: React.FC<FeedViewProps> = ({ store, onShowToast }) => {
               <select
                 value={selectedTeamFilter}
                 onChange={(e) => setSelectedTeamFilter(e.target.value)}
-                className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-200"
+                className="bg-[#292524] border border-[#44403C] rounded-lg px-2.5 py-1 text-xs text-[#FAFAF9]"
               >
                 <option value="all">Todas as Equipes</option>
                 {state.teams.map((t) => (
@@ -219,7 +219,7 @@ export const FeedView: React.FC<FeedViewProps> = ({ store, onShowToast }) => {
               <select
                 value={selectedCategory}
                 onChange={(e) => setSelectedCategory(e.target.value)}
-                className="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-200"
+                className="bg-[#292524] border border-[#44403C] rounded-lg px-2.5 py-1 text-xs text-[#FAFAF9]"
               >
                 <option value="all">Todas as Categorias</option>
                 <option value="pilotos">Pilotos</option>
@@ -233,7 +233,7 @@ export const FeedView: React.FC<FeedViewProps> = ({ store, onShowToast }) => {
           {/* Timeline de Publicações */}
           <div className="space-y-3">
             {filteredPosts.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-500 bg-slate-800/40 border border-slate-700 rounded-xl">
+              <div className="p-8 text-center text-xs text-[#78716C] bg-[#1C1917] border border-[#44403C] rounded-xl">
                 Nenhuma publicação encontrada para os filtros selecionados nesta prova.
               </div>
             ) : (
@@ -243,32 +243,36 @@ export const FeedView: React.FC<FeedViewProps> = ({ store, onShowToast }) => {
                 return (
                   <div
                     key={post.id}
-                    className="bg-slate-800/90 border border-slate-700 rounded-xl p-4 shadow-sm space-y-2 hover:border-slate-600 transition"
+                    className="bg-[#1C1917] border border-[#44403C] rounded-xl p-4 shadow-md space-y-2 hover:border-[#F97316]/60 transition"
                   >
-                    <div className="flex items-center justify-between text-xs">
+                    <div className="flex items-center justify-between text-xs gap-2 flex-wrap">
                       <div className="flex items-center gap-2">
                         <span
-                          className="w-2.5 h-2.5 rounded-full"
-                          style={{ backgroundColor: team?.color ?? '#94a3b8' }}
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: team?.color ?? '#A8A29E' }}
+                          aria-hidden="true"
                         />
-                        <strong className="text-slate-100">{team?.name}</strong>
-                        <span className="text-slate-400">• {post.author} ({post.role})</span>
+                        <strong className="text-[#FAFAF9]">{team?.name}</strong>
+                        <span className="text-[#A8A29E]">
+                          • {post.author} ({post.role})
+                        </span>
                       </div>
-                      <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-900 text-purple-300 border border-purple-800/50 uppercase">
+                      <span className="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-[#292524] text-[#F97316] border border-[#EA580C]/50 uppercase">
                         {post.category}
                       </span>
                     </div>
 
-                    <p className="text-xs text-slate-200 leading-relaxed font-normal bg-slate-900/40 p-2.5 rounded-lg border border-slate-800/80">
+                    <p className="text-xs text-[#FAFAF9] leading-relaxed font-normal bg-[#0C0A09]/70 p-2.5 rounded-lg border border-[#292524]">
                       "{post.content}"
                     </p>
 
-                    <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1">
-                      <span className="flex items-center gap-1">
-                        <Clock className="w-3 h-3 text-slate-500" />
+                    <div className="flex items-center justify-between text-[11px] text-[#A8A29E] pt-1">
+                      <span className="flex items-center gap-1 font-mono">
+                        <Clock className="w-3 h-3 text-[#78716C]" aria-hidden="true" />
                         {post.timestamp} (Volta {post.lapNumber})
                       </span>
                       <button
+                        type="button"
                         onClick={() => {
                           const quote = `"${post.content}" — ${post.author} (${team?.name})`;
                           if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
@@ -276,7 +280,7 @@ export const FeedView: React.FC<FeedViewProps> = ({ store, onShowToast }) => {
                           }
                           onShowToast('Citação copiada para o boletim!');
                         }}
-                        className="text-sky-400 hover:text-sky-300 font-semibold"
+                        className="text-[#0284C7] hover:text-[#F97316] font-bold transition"
                       >
                         Citar no Boletim
                       </button>
@@ -286,72 +290,81 @@ export const FeedView: React.FC<FeedViewProps> = ({ store, onShowToast }) => {
               })
             )}
           </div>
-        </div>
+        </section>
       </div>
 
       {/* Coluna 3: Eventos da Prova & Estúdio de Boletim de Imprensa */}
       <div className="space-y-6">
         {/* Estúdio de Boletim de Imprensa */}
-        <div className="bg-slate-800/80 border border-slate-700 rounded-xl p-5 shadow-sm space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-700 pb-3">
-            <h2 className="text-sm font-bold text-slate-100 flex items-center gap-2">
-              <FileText className="w-4 h-4 text-sky-400" />
+        <section className="bg-[#1C1917] border border-[#44403C] border-l-4 border-l-[#0284C7] rounded-xl p-5 shadow-md space-y-4">
+          <div className="flex items-center justify-between border-b border-[#292524] pb-3 gap-2">
+            <h2 className="text-sm font-extrabold text-[#FAFAF9] flex items-center gap-2">
+              <FileText className="w-4 h-4 text-[#0284C7]" aria-hidden="true" />
               <span>Estúdio de Boletim — Camila Rocha</span>
             </h2>
-            <span className="text-[10px] px-2 py-0.5 rounded bg-sky-950 text-sky-400 font-bold border border-sky-800">
+            <span className="text-[10px] px-2 py-0.5 rounded bg-[#0284C7]/15 text-[#0284C7] font-bold border border-[#0284C7]/50 shrink-0">
               RC em Foco
             </span>
           </div>
 
-          <div className="space-y-2 text-xs">
-            <div className="p-3 bg-slate-900 rounded-lg border border-slate-700/80 space-y-1.5">
-              <span className="text-slate-400 block text-[11px] uppercase font-bold">Matéria Gerada:</span>
-              <h3 className="font-bold text-slate-100 text-sm">
+          <div className="space-y-2.5 text-xs">
+            <div className="p-3 bg-[#292524] rounded-lg border border-[#44403C] space-y-1.5">
+              <span className="text-[#A8A29E] block text-[11px] uppercase font-bold">
+                Matéria Gerada:
+              </span>
+              <h3 className="font-bold text-[#FAFAF9] text-sm">
                 {state.pressReleaseDrafts[raceNumber]?.headline ??
                   `Giro Rápido: Fatos e Números da ${race?.name ?? 'Prova'}`}
               </h3>
-              <p className="text-slate-300 text-xs leading-relaxed">
+              <p className="text-[#A8A29E] text-xs leading-relaxed">
                 {state.pressReleaseDrafts[raceNumber]?.body ??
                   `Cobertura completa da etapa com destaques de tempos de volta, pódio oficial e as declarações mais marcantes das equipes.`}
               </p>
             </div>
 
             <button
+              type="button"
               onClick={handleCopyPressRelease}
-              className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs transition shadow"
+              className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-[#0284C7] hover:bg-[#0284C7]/90 text-[#FAFAF9] font-bold text-xs transition shadow"
             >
-              {copiedPress ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+              {copiedPress ? (
+                <Check className="w-4 h-4 text-[#16A34A]" aria-hidden="true" />
+              ) : (
+                <Copy className="w-4 h-4" aria-hidden="true" />
+              )}
               <span>Copiar Matéria Completa (&lt; 10 min)</span>
             </button>
           </div>
-        </div>
+        </section>
 
         {/* Linha do Tempo de Eventos de Prova */}
-        <div className="bg-slate-800/80 border border-slate-700 rounded-xl p-5 shadow-sm space-y-3">
-          <h2 className="text-sm font-bold text-slate-100 flex items-center gap-2 border-b border-slate-700 pb-2">
-            <Clock className="w-4 h-4 text-amber-400" />
+        <section className="bg-[#1C1917] border border-[#44403C] border-l-4 border-l-[#78716C] rounded-xl p-5 shadow-md space-y-3">
+          <h2 className="text-sm font-extrabold text-[#FAFAF9] flex items-center gap-2 border-b border-[#292524] pb-2">
+            <Clock className="w-4 h-4 text-[#F97316]" aria-hidden="true" />
             <span>Eventos de Prova (Volta a Volta)</span>
           </h2>
 
           <div className="space-y-2 text-xs max-h-80 overflow-y-auto pr-1">
             {events.length === 0 ? (
-              <p className="text-slate-500 text-center py-4">Nenhum evento registrado nesta etapa.</p>
+              <p className="text-[#78716C] text-center py-4">
+                Nenhum evento registrado nesta etapa.
+              </p>
             ) : (
               events.map((ev) => (
                 <div
                   key={ev.id}
-                  className="p-2.5 rounded-lg bg-slate-900/70 border border-slate-800 space-y-1"
+                  className="p-2.5 rounded-lg bg-[#292524] border border-[#44403C] space-y-1"
                 >
                   <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-bold text-amber-400">Volta {ev.lapNumber}</span>
-                    <span className="text-slate-500 font-mono">{ev.timestamp}</span>
+                    <span className="font-bold text-[#F97316]">Volta {ev.lapNumber}</span>
+                    <span className="text-[#78716C] font-mono">{ev.timestamp}</span>
                   </div>
-                  <p className="text-slate-200">{ev.description}</p>
+                  <p className="text-[#FAFAF9]">{ev.description}</p>
                 </div>
               ))
             )}
           </div>
-        </div>
+        </section>
       </div>
     </div>
   );
